@@ -61,3 +61,5 @@ vim.api.nvim_create_autocmd("FileType", {
         vim.opt_local.winbar = ("%%{%%v:lua.require('opencollection').winbar(%d)%%}"):format(vim.api.nvim_get_current_win())
     end,
 })
+
+vim.keymap.set("n", "<leader>fu", "<CMD>OcFind<CR>", { desc = "[F]uzzy Find [U]RL (OpenCollection request)" })
