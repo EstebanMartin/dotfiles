@@ -156,7 +156,9 @@ function M.show(r, origin)
     if not find_win(tab) then
         -- win_call returns to the previous window afterwards, keeping focus on the request
         vim.api.nvim_win_call(origin, function()
-            vim.cmd("botright vsplit")
+            -- like fzf-lua's flex layout: side by side when wider than `flip_columns`, else stacked
+            local flip = vim.g.opencollection_flip_columns or 100
+            vim.cmd(vim.api.nvim_win_get_width(0) > flip and "botright vsplit" or "botright split")
             vim.api.nvim_win_set_buf(0, state.buf)
             vim.api.nvim_tabpage_set_var(tab, "opencollection_win", vim.api.nvim_get_current_win())
         end)
