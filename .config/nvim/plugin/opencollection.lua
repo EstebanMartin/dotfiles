@@ -47,6 +47,7 @@ vim.api.nvim_create_autocmd("FileType", {
         map("<localleader>x", "<CMD>OcCancel<CR>", "OpenCollection: cancel running request")
         map("<localleader>e", "<CMD>OcEnv<CR>", "OpenCollection: pick [E]nvironment")
         map("<localleader>c", "<CMD>OcCurl<CR>", "OpenCollection: copy [C]url")
+        map("<localleader>=", function() require("opencollection.reindent").run(ev.buf) end, "OpenCollection: re-indent body block")
 
         -- one group per buffer, so re-running FileType (:e) replaces the autocmd
         vim.api.nvim_create_autocmd("BufWritePre", {
