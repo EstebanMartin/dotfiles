@@ -53,7 +53,7 @@ vim.diagnostic.config({
         on_jump = function() vim.diagnostic.open_float({ scope = "cursor", focus = false }) end,
     },
     virtual_text = {
-        source = "if_many",   -- show source only with multiple clients
+        source = "if_many", -- show source only with multiple clients
     },
     float = {
         source = "if_many", -- show source only with multiple clients
@@ -107,8 +107,8 @@ vim.opt.foldexpr = "v:lua.vim.treesitter.foldexpr()"
 -- Indentation
 -- ====================================================================
 vim.opt.expandtab = true -- convert tabs to spaces
-vim.opt.shiftwidth = 4   -- spaces per indent level
-vim.opt.tabstop = 4      -- spaces a <Tab> counts for
+vim.opt.shiftwidth = 2   -- spaces per indent level
+vim.opt.tabstop = 2      -- spaces a <Tab> counts for
 
 -- ====================================================================
 -- Modelines
@@ -118,8 +118,8 @@ vim.opt.modelines = 0 -- modelines off (security risk)
 -- ====================================================================
 -- Search
 -- ====================================================================
-vim.opt.ignorecase = true      -- ignore case in search patterns
-vim.opt.smartcase = true       -- case-sensitive if pattern has uppercase
+vim.opt.ignorecase = true -- ignore case in search patterns
+vim.opt.smartcase = true  -- case-sensitive if pattern has uppercase
 
 -- ====================================================================
 -- ShaDa
