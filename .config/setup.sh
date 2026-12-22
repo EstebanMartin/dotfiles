@@ -60,6 +60,34 @@ set_default -g ApplePressAndHoldEnabled -bool false
 set_default -g KeyRepeat -int 2
 set_default -g InitialKeyRepeat -int 15
 
+# --- Keyboard: Caps Lock acts as Control on the built-in keyboard ---
+# Same setting as System Settings > Keyboard > Modifier Keys, which is stored per
+# keyboard: Apple Silicon names the built-in one by its alt_handler_id, Intel by
+# its vendor and product IDs
+BUILTIN_KEYBOARD="$(ioreg -r -c AppleHIDKeyboardEventDriverV2 -d 1 | awk -F' = ' '
+  function emit() { if (builtin) print (alt != "" ? "alt_handler_id-" alt : vendor "-" product "-0") }
+  /^\+-o/ { emit(); builtin = 0; alt = ""; vendor = ""; product = "" }
+  /"Built-In" = Yes/ { builtin = 1 }
+  /"alt_handler_id" =/ { alt = $2 }
+  /"VendorID" =/ { vendor = $2 }
+  /"ProductID" =/ { product = $2 }
+  END { emit() }' | head -n 1)"
+if [ -n "$BUILTIN_KEYBOARD" ]; then
+  # Key codes in decimal: Caps Lock (0x700000039) -> Control (0x7000000E4)
+  caps_key="com.apple.keyboard.modifiermapping.$BUILTIN_KEYBOARD"
+  caps_src=30064771129
+  caps_dst=30064771300
+  caps_want="({HIDKeyboardModifierMappingDst=$caps_dst;HIDKeyboardModifierMappingSrc=$caps_src;})"
+  if [ "$(defaults -currentHost read -g "$caps_key" 2>/dev/null | tr -d ' \n' || true)" != "$caps_want" ]; then
+    defaults -currentHost write -g "$caps_key" -array \
+      "<dict><key>HIDKeyboardModifierMappingDst</key><integer>$caps_dst</integer><key>HIDKeyboardModifierMappingSrc</key><integer>$caps_src</integer></dict>"
+    # The setting above is only read at login, so also apply it to the current session
+    hidutil property --matching '{"Built-In":1,"PrimaryUsagePage":1,"PrimaryUsage":6}' \
+      --set "{\"UserKeyMapping\":[{\"HIDKeyboardModifierMappingSrc\":$caps_src,\"HIDKeyboardModifierMappingDst\":$caps_dst}]}" >/dev/null
+    echo "Set Caps Lock to Control on the built-in keyboard"
+  fi
+fi
+
 # --- Text input: no autocorrect, smart quotes or smart dashes ---
 set_default -g NSAutomaticSpellingCorrectionEnabled -bool false
 set_default -g NSAutomaticQuoteSubstitutionEnabled -bool false
