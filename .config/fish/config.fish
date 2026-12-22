@@ -1,16 +1,11 @@
-# =============================================================================
-# Environment
-# =============================================================================
-# not exported: in bash/sh scripts an exported CDPATH can send `cd foo` to
-# ~/.config/foo and makes bash print the dir, polluting captured output
+# --- Environment ---
+# Not exported: it would make `cd` in bash scripts jump to ~/.config folders
 set -g CDPATH . $HOME/.config
 set -gx XDG_CONFIG_HOME "$HOME/.config"
 set -gx XDG_DATA_HOME "$HOME/.local/share"
 set -gx XDG_CACHE_HOME "$HOME/.cache"
 
-# =============================================================================
-# Homebrew
-# =============================================================================
+# --- Homebrew ---
 # Goes first: the `type -q` checks below need Homebrew's tools in PATH
 # Prefixes: Apple Silicon, Intel Mac, Linux
 for prefix in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew
@@ -20,94 +15,62 @@ for prefix in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew
     end
 end
 
-# =============================================================================
-# Editor
-# =============================================================================
+# --- Path ---
+# fish_add_path ignores folders that don't exist
+test -d ~/.local/bin; or mkdir -p ~/.local/bin
+fish_add_path -g ~/.local/bin ~/.config/scripts/sh
+
+if type -q go
+    fish_add_path -g ~/go/bin
+end
+
+# --- Editor ---
 if type -q nvim
     set -q EDITOR; or set -gx EDITOR nvim
     set -q VISUAL; or set -gx VISUAL nvim
 end
 
-# =============================================================================
-# 1Password SSH agent
-# =============================================================================
-# check both OS's socket path directly — avoids forking `uname` just to pick one
-for sock in "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" "$HOME/.1password/agent.sock"
-    if test -S "$sock"
-        set -gx SSH_AUTH_SOCK "$sock"
+# --- 1Password SSH agent ---
+set -l macos_socket "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+set -l linux_socket "$HOME/.1password/agent.sock"
+for socket in $macos_socket $linux_socket
+    if test -S "$socket"
+        set -gx SSH_AUTH_SOCK "$socket"
         break
     end
 end
 
-# =============================================================================
-# Path
-# =============================================================================
-fish_add_path -g "$HOME/.local/bin" "$HOME/.config/scripts/sh"
-
-# =============================================================================
-# Golang
-# =============================================================================
-if type -q go
-    fish_add_path -g "$HOME/go/bin"
-end
-
-# =============================================================================
-# Podman → Docker symlinks
-# =============================================================================
-# Symlinks rather than aliases so bash scripts and subprocesses can find them
-
+# --- Podman as Docker ---
+# Symlinks, because scripts can't see fish aliases
 if type -q podman; and not type -q docker
-    mkdir -p ~/.local/bin
-    ln -sf (which podman) ~/.local/bin/docker
+    ln -sf (command -s podman) ~/.local/bin/docker
 end
-
 if type -q podman-compose; and not type -q docker-compose
-    mkdir -p ~/.local/bin
-    ln -sf (which podman-compose) ~/.local/bin/docker-compose
+    ln -sf (command -s podman-compose) ~/.local/bin/docker-compose
 end
 
-# the dir may have just been created above, after the PATH entry in the Path section
-contains ~/.local/bin $PATH; or fish_add_path -g ~/.local/bin
-
-# =============================================================================
-# Local overrides
-# =============================================================================
+# --- Work overrides ---
 if test -f ~/.config/fish/work/config.fish
     source ~/.config/fish/work/config.fish
 end
 
-# Interactive-only config below
+# --- Interactive only ---
 status is-interactive; or return
 
-set fish_greeting ""
+set -g fish_greeting
 
-# =============================================================================
-# Ghostty shell integration
-# =============================================================================
-# Ghostty normally auto-injects this; only source it manually when that didn't
-# happen (e.g. shell-integration = none), detected by its pending setup hook
+# Ghostty usually loads this itself, except with `shell-integration = none`
 if set -q GHOSTTY_RESOURCES_DIR; and not functions -q __ghostty_setup
     source "$GHOSTTY_RESOURCES_DIR/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish"
 end
 
-# =============================================================================
-# FZF
-# =============================================================================
 if type -q fzf
     fzf --fish | source
 end
-
-# =============================================================================
-# Abbreviations
-# =============================================================================
 
 abbr -a cdr 'cd (git rev-parse --show-toplevel)'
 if type -q brew
     abbr -a bup 'brew update; brew upgrade; brew cleanup'
 end
-
-# =============================================================================
-# Aliases
-# =============================================================================
 
 alias dot='git --git-dir=$HOME/.dotfiles/ --work-tree=$HOME'
