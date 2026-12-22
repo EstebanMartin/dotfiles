@@ -114,7 +114,7 @@ end
 
 abbr -a cdr 'cd (git rev-parse --show-toplevel)'
 if type -q brew
-    abbr -a bup 'ssh -T -q git@github.com >/dev/null 2>&1; brew update; brew upgrade; brew cleanup'
+    abbr -a bup 'brew update; brew upgrade; brew cleanup'
 end
 
 # =============================================================================
