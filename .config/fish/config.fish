@@ -50,8 +50,9 @@ if type -q podman-compose; and not type -q docker-compose
 end
 
 # --- Work overrides ---
-if test -f ~/.config/fish/work/config.fish
-    source ~/.config/fish/work/config.fish
+set -l work_config ~/.config/fish/work/config.fish
+if test -f $work_config
+    source $work_config
 end
 
 # --- Interactive only ---
