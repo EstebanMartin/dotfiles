@@ -1,18 +1,20 @@
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Plugin and setup (deferred: vim.schedule)                                 ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+-- only needed when you edit: wait until startup is done
 vim.schedule(function()
-    vim.pack.add({
-        { src = "https://github.com/Wansmer/treesj" },
-    })
-    require("treesj").setup({})
+    vim.pack.add({ "https://github.com/Wansmer/treesj" })
+    require("treesj").setup({ use_default_keymaps = false }) -- keys below
 end)
 
--->> sj: Split or join blocks of code
-vim.keymap.set("n", "sj",
-    function() require("treesj").toggle({ recursive = false }) end,
-    { desc = "[s]plit or [j]oin blocks of code" }
-)
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Keymaps: gs split or join, gS the same recursively                        ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.keymap.set("n", "gs", function()
+    require("treesj").toggle()
+end, { desc = "Split or join the code block" })
 
--->> sJ: Split or join blocks of code recursively
-vim.keymap.set("n", "sJ",
-    function() require("treesj").toggle({ recursive = true }) end,
-    { desc = "[s]plit or [J]oin blocks of code recursively" }
-)
+-- recursive: also splits or joins every block nested inside
+vim.keymap.set("n", "gS", function()
+    require("treesj").toggle({ split = { recursive = true } })
+end, { desc = "Split or join the code block, recursively" })
