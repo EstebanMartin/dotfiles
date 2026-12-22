@@ -3,19 +3,72 @@
 # differs, so rerunning after changing a setting applies just that change.
 set -eu
 
+# Announce the section that is about to run
+section() {
+  printf '==> %s\n' "$1"
+}
+
+# True when someone is there to answer. Uses /dev/tty rather than stdin, so it
+# also works when the script itself is piped in (curl ... | sh)
+interactive() {
+  [ -t 1 ] && (: </dev/tty) 2>/dev/null
+}
+
+# Wait for the user to finish something in another window
+pause() {
+  printf '    Press Enter when done: '
+  read -r _ </dev/tty || true
+}
+
+# Remember something the user has to do by hand; the list is printed at the end
+todo() {
+  todos="${todos:-}  - $1
+"
+}
+
+# Runs on exit, even after a failure, so steps already collected aren't lost
+finish() {
+  status=$?
+  if [ "$logout_needed" = 1 ]; then
+    todo "Log out and back in, so the new appearance, keyboard and text input settings apply"
+  fi
+  if [ "$status" -ne 0 ]; then
+    printf '\nSetup stopped early because of an error (see above). Fix it and rerun: finished steps are skipped.\n'
+  else
+    printf '\nSetup finished.\n'
+  fi
+  if [ -n "${todos:-}" ]; then
+    printf '\nWhat you need to do:\n%s' "$todos"
+  elif [ "$status" -eq 0 ]; then
+    echo "Nothing else for you to do."
+  fi
+}
+todos=""
+logout_needed=0
+trap finish EXIT
+
 # Install a Homebrew formula only if it isn't already installed
 brew_install() {
-  brew list --formula "$1" >/dev/null 2>&1 || brew install "$1"
+  if ! brew list --formula "$1" >/dev/null 2>&1; then
+    echo "Installing $1..."
+    brew install "$1"
+  fi
 }
 
 # Install a global npm package only if it isn't already installed
 npm_install() {
-  npm list -g "$1" >/dev/null 2>&1 || npm install -g "$1"
+  if ! npm list -g "$1" >/dev/null 2>&1; then
+    echo "Installing $1 (npm)..."
+    npm install -g "$1"
+  fi
 }
 
 # Install a Homebrew cask only if it isn't already installed
 brew_cask_install() {
-  brew list --cask "$1" >/dev/null 2>&1 || brew install --cask "$1"
+  if ! brew list --cask "$1" >/dev/null 2>&1; then
+    echo "Installing $1..."
+    brew install --cask "$1"
+  fi
 }
 
 # Write a macOS default only if it differs from the current value; sets
@@ -37,6 +90,7 @@ set_default() {
 # =============================================================================
 # macOS
 # =============================================================================
+section "macOS settings"
 
 # --- Dock: auto-hide, on the left, no delay/animation ---
 defaults_changed=0
@@ -46,16 +100,24 @@ set_default com.apple.dock autohide-delay -float 0
 set_default com.apple.dock autohide-time-modifier -float 0
 set_default com.apple.dock show-recents -bool false  # no "recent apps" in the Dock
 set_default com.apple.dock mru-spaces -bool false    # don't reorder Spaces by recent use
-if [ "$defaults_changed" = 1 ]; then killall Dock; fi
+if [ "$defaults_changed" = 1 ]; then
+  echo "Restarting the Dock"
+  killall Dock
+fi
+
+# The settings from here to Finder only fully apply after logging out, which the
+# last section offers to do
 
 # --- Appearance: switch between light and dark automatically (applies after logout) ---
 if [ "$(defaults read -g AppleInterfaceStyleSwitchesAutomatically 2>/dev/null || true)" != "1" ]; then
   defaults write -g AppleInterfaceStyleSwitchesAutomatically -bool true
   defaults delete -g AppleInterfaceStyle 2>/dev/null || true
   echo "Set appearance to switch automatically"
+  logout_needed=1
 fi
 
 # --- Keyboard: fast key repeat, no accent popup (applies after logout) ---
+defaults_changed=0
 set_default -g ApplePressAndHoldEnabled -bool false
 set_default -g KeyRepeat -int 2
 set_default -g InitialKeyRepeat -int 15
@@ -92,6 +154,7 @@ fi
 set_default -g NSAutomaticSpellingCorrectionEnabled -bool false
 set_default -g NSAutomaticQuoteSubstitutionEnabled -bool false
 set_default -g NSAutomaticDashSubstitutionEnabled -bool false
+if [ "$defaults_changed" = 1 ]; then logout_needed=1; fi
 
 # --- Finder: show hidden files, extensions and path bar; no .DS_Store on network/USB ---
 defaults_changed=0
@@ -100,15 +163,19 @@ set_default -g AppleShowAllExtensions -bool true
 set_default com.apple.finder ShowPathbar -bool true
 set_default com.apple.desktopservices DSDontWriteNetworkStores -bool true
 set_default com.apple.desktopservices DSDontWriteUSBStores -bool true
-if [ "$defaults_changed" = 1 ]; then killall Finder; fi
+if [ "$defaults_changed" = 1 ]; then
+  echo "Restarting Finder"
+  killall Finder
+fi
 
 # =============================================================================
 # Homebrew
 # =============================================================================
+section "Homebrew"
 
 # --- Install ---
 if ! command -v brew >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/brew ] && [ ! -x /usr/local/bin/brew ]; then
-  echo "Installing Homebrew..."
+  echo "Installing Homebrew (asks for your Mac password)..."
   # Non-interactive mode can't ask for a password, so cache sudo credentials first
   sudo -v
   NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -124,6 +191,7 @@ fi
 # =============================================================================
 # Dotfiles (bare repo with $HOME as the work tree)
 # =============================================================================
+section "Dotfiles"
 
 DOTFILES_DIR="$HOME/.dotfiles"
 DOTFILES_BACKUP="$HOME/.dotfiles-backup"
@@ -139,6 +207,7 @@ dot() {
 # --- Install: clone over HTTPS (works before SSH keys exist), push over SSH ---
 # Only on first run; after that, syncing is `dot pull` (alias in config.fish)
 if [ ! -d "$DOTFILES_DIR" ]; then
+  echo "Cloning the dotfiles into $DOTFILES_DIR..."
   git clone --bare https://github.com/EstebanMartin/dotfiles.git "$DOTFILES_DIR"
   dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
 
@@ -157,6 +226,9 @@ if [ ! -d "$DOTFILES_DIR" ]; then
     fi
   done
   dot checkout
+  if [ -d "$DOTFILES_BACKUP" ]; then
+    todo "Check $DOTFILES_BACKUP: your previous config files were moved there"
+  fi
 fi
 
 # --- Configure: hide the rest of $HOME from `dot status` ---
@@ -167,6 +239,7 @@ fi
 # =============================================================================
 # Fish (shell config itself lives in the dotfiles: ~/.config/fish/config.fish)
 # =============================================================================
+section "Fish shell"
 
 # --- Install ---
 brew_install fish
@@ -174,13 +247,17 @@ brew_install fish
 # --- Configure: set as default shell ---
 FISH_PATH="$(brew --prefix)/bin/fish"
 if ! grep -qx "$FISH_PATH" /etc/shells; then
+  echo "Adding fish to /etc/shells (may ask for your Mac password)"
   echo "$FISH_PATH" | sudo tee -a /etc/shells >/dev/null
 fi
 # Compare against the account's login shell, not $SHELL: $SHELL is inherited
 # from whatever launched this script and can be stale or different
 LOGIN_SHELL="$(dscl . -read "/Users/$(id -un)" UserShell | awk '{print $2}')"
 if [ "$LOGIN_SHELL" != "$FISH_PATH" ]; then
-  chsh -s "$FISH_PATH"
+  echo "Making fish your default shell (may ask for your Mac password)"
+  # Through sudo, so it reuses the password typed above instead of asking again
+  sudo chsh -s "$FISH_PATH" "$(id -un)"
+  todo "Open a new terminal window to start using fish"
 fi
 
 # --- Configure: no "Last login" message ---
@@ -189,6 +266,7 @@ fi
 # =============================================================================
 # Neovim
 # =============================================================================
+section "Neovim and its tools"
 
 # --- Install ---
 brew_install neovim
@@ -211,13 +289,17 @@ brew_install bruno-cli
 brew_install node
 npm_install fixjson
 
+# --- 1Password: the app holds the SSH keys (agent set up in ~/.ssh/config) ---
+# Checked by path, since it's often installed without Homebrew
+[ -d /Applications/1Password.app ] || brew_cask_install 1password
+
 # --- 1Password CLI (`op`): resolves Bruno secrets in lua/bruno/ and lua/opencollection/ ---
-# Turn on Settings > Developer > "Integrate with 1Password CLI" in the app to sign in with it
 brew_cask_install 1password-cli
 
 # =============================================================================
 # Go
 # =============================================================================
+section "Go"
 
 # --- Install: toolchain, plus gopls (the language server nvim's gopls config uses) ---
 brew_install go
@@ -230,6 +312,7 @@ brew_install golangci-lint
 # =============================================================================
 # fzf
 # =============================================================================
+section "fzf"
 
 # --- Install ---
 brew_install fzf
@@ -237,13 +320,15 @@ brew_install fzf
 # =============================================================================
 # tmux (config in ~/.config/tmux)
 # =============================================================================
+section "tmux"
 
 # --- Install ---
 brew_install tmux
 
 # =============================================================================
-# GitHub CLI (config in ~/.config/gh; run `gh auth login` once to authenticate)
+# GitHub CLI (config in ~/.config/gh)
 # =============================================================================
+section "GitHub CLI"
 
 # --- Install ---
 brew_install gh
@@ -251,6 +336,7 @@ brew_install gh
 # =============================================================================
 # mycli (MySQL client; config in ~/.myclirc)
 # =============================================================================
+section "mycli"
 
 # --- Install ---
 brew_install mycli
@@ -258,6 +344,7 @@ brew_install mycli
 # =============================================================================
 # Ghostty
 # =============================================================================
+section "Ghostty"
 
 # --- Install ---
 brew_cask_install ghostty
@@ -272,6 +359,7 @@ NVIM_APP_SRC="$HOME/.config/scripts/applescript/nvim-app.applescript"
 NVIM_PATH="$(command -v nvim)"
 NVIM_APP_HASH="$({ cat "$NVIM_APP_SRC"; echo "$NVIM_PATH"; } | shasum | cut -d' ' -f1)"
 if [ "$(/usr/libexec/PlistBuddy -c "Print :NvimAppHash" "$NVIM_APP/Contents/Info.plist" 2>/dev/null || true)" != "$NVIM_APP_HASH" ]; then
+  echo "Building $NVIM_APP..."
   mkdir -p "$HOME/Applications"
   rm -rf "$NVIM_APP"
   sed "s|@NVIM@|$NVIM_PATH|" "$NVIM_APP_SRC" | osacompile -o "$NVIM_APP"
@@ -311,9 +399,64 @@ fi
 # =============================================================================
 # Claude Code
 # =============================================================================
+section "Claude Code"
 
 # --- Install: native installer (auto-updates in the background) ---
-[ -x "$HOME/.local/bin/claude" ] || /bin/bash -c "$(curl -fsSL https://claude.ai/install.sh)"
+if [ ! -x "$HOME/.local/bin/claude" ]; then
+  echo "Installing Claude Code..."
+  /bin/bash -c "$(curl -fsSL https://claude.ai/install.sh)"
+fi
 
 # --- TypeScript: `tsc -p <mod folder>` type-checks the mods in ~/.config/claude/mods ---
 brew_install typescript
+
+# =============================================================================
+# Finishing up: sign-ins that need the user, one at a time.
+# Each is skipped if already done, and ends up in the final list if it isn't
+# completed (or if nobody is there to answer)
+# =============================================================================
+section "Finishing up"
+
+# --- 1Password: first, because the sign-ins below may need passwords from it ---
+op_ready() {
+  [ -n "$(op account list 2>/dev/null </dev/null || true)" ]
+}
+ssh_agent_ready() {
+  SSH_AUTH_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ssh-add -l >/dev/null 2>&1
+}
+if ! { op_ready && ssh_agent_ready; } && interactive; then
+  echo "1Password: opening the app. Sign in, then in Settings > Developer turn on"
+  echo "    \"Integrate with 1Password CLI\" and \"Use the SSH agent\""
+  open -a 1Password || true
+  pause
+fi
+op_ready || todo "In 1Password, turn on Settings > Developer > \"Integrate with 1Password CLI\""
+ssh_agent_ready || todo "In 1Password, unlock the app and turn on Settings > Developer > \"Use the SSH agent\" (needed for \`dot push\`)"
+
+# --- GitHub CLI: `gh auth token` only checks locally, no network ---
+# No SSH key prompt: the keys come from 1Password
+if ! gh auth token >/dev/null 2>&1; then
+  if interactive; then
+    echo "GitHub: signing in through your browser (the one-time code is copied for you)"
+    gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --clipboard </dev/tty || true
+  fi
+  gh auth token >/dev/null 2>&1 || todo "Run \`gh auth login\` to sign in to GitHub"
+fi
+
+# --- Claude Code ---
+if ! "$HOME/.local/bin/claude" auth status >/dev/null 2>&1 </dev/null; then
+  if interactive; then
+    echo "Claude Code: signing in through your browser"
+    "$HOME/.local/bin/claude" auth login </dev/tty || true
+  fi
+  "$HOME/.local/bin/claude" auth status >/dev/null 2>&1 </dev/null || todo "Run \`claude\` to sign in to Claude Code"
+fi
+
+# --- Log out: last, since it closes everything ---
+if [ "$logout_needed" = 1 ] && interactive; then
+  printf 'Some settings only apply after logging out. Log out now? Save your work first. [y/N] '
+  read -r answer </dev/tty || answer=""
+  case "$answer" in
+    [yY]*) if osascript -e 'tell application "System Events" to log out' >/dev/null; then logout_needed=0; fi ;;
+  esac
+fi
