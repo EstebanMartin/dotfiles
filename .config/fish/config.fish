@@ -76,11 +76,6 @@ end
 contains ~/.local/bin $PATH; or fish_add_path -g ~/.local/bin
 
 # =============================================================================
-# Fish LSP
-# =============================================================================
-set -gx fish_lsp_enabled_handlers formatting logging complete hover rename definition references diagnostics signatureHelp codeAction index
-
-# =============================================================================
 # Local overrides
 # =============================================================================
 if test -f ~/.config/fish/work/config.fish
