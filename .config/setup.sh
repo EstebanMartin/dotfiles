@@ -1,4 +1,7 @@
 #!/bin/sh
+# On a new Mac, run:
+#   sh -c "$(curl -fsSL https://raw.githubusercontent.com/EstebanMartin/dotfiles/main/.config/setup.sh)"
+#
 # Safe to rerun: each step only changes what isn't already set up
 set -eu
 
