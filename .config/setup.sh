@@ -47,30 +47,6 @@ todos=""
 logout_needed=0
 trap finish EXIT
 
-# Install a Homebrew formula only if it isn't already installed
-brew_install() {
-  if ! brew list --formula "$1" >/dev/null 2>&1; then
-    echo "Installing $1..."
-    brew install "$1"
-  fi
-}
-
-# Install a global npm package only if it isn't already installed
-npm_install() {
-  if ! npm list -g "$1" >/dev/null 2>&1; then
-    echo "Installing $1 (npm)..."
-    npm install -g "$1"
-  fi
-}
-
-# Install a Homebrew cask only if it isn't already installed
-brew_cask_install() {
-  if ! brew list --cask "$1" >/dev/null 2>&1; then
-    echo "Installing $1..."
-    brew install --cask "$1"
-  fi
-}
-
 # Write a macOS default only if it differs from the current value; sets
 # defaults_changed=1 so the caller knows to restart the affected app.
 # Usage: set_default <domain> <key> <-bool|-int|-float|-string> <value>
@@ -189,16 +165,65 @@ elif [ -x /usr/local/bin/brew ]; then
 fi
 
 # =============================================================================
-# Dotfiles (bare repo with $HOME as the work tree)
+# Packages (only installs what's missing; doesn't upgrade the rest)
+# =============================================================================
+section "Packages"
+
+# Homebrew may update itself first; don't list every new package when it does
+export HOMEBREW_NO_UPDATE_REPORT_NEW=1 HOMEBREW_NO_ENV_HINTS=1
+brew bundle --quiet --no-upgrade --file=- <<'EOF'
+# Dotfiles: newer than the git bundled with macOS
+brew "git"
+brew "git-lfs"
+
+# Shell and terminal
+brew "fish"
+brew "tmux"
+brew "fzf"
+cask "ghostty"
+cask "font-iosevka" # Iosevka Term is used in ~/.config/ghostty/config
+
+# Neovim
+brew "neovim"
+brew "ripgrep"         # fzf-lua's live_grep_native (<leader>fg)
+brew "tree-sitter-cli" # nvim-treesitter builds parsers with it
+
+# Language servers (vim.lsp.enable in plugin/nvim-lspconfig.lua)
+brew "efm-langserver"
+brew "fish-lsp"
+brew "lua-language-server"
+brew "yaml-language-server"
+
+# Used by ftplugin/json.lua, lua/bruno/ and lua/opencollection/
+brew "jq"
+brew "bruno-cli"
+brew "node"
+npm "fixjson"
+
+# Go: toolchain, language server, debugger for nvim-dap-go, linter that efm runs
+brew "go"
+brew "gopls"
+brew "delve"
+brew "golangci-lint"
+
+# 1Password: the app holds the SSH keys (agent set up in ~/.ssh/config), and its
+# CLI resolves Bruno secrets. The app is often installed without Homebrew
+cask "1password" unless File.exist?("/Applications/1Password.app")
+cask "1password-cli"
+
+# Other tools
+brew "gh"         # config in ~/.config/gh
+brew "mycli"      # MySQL client; config in ~/.myclirc
+brew "typescript" # `tsc -p <mod folder>` type-checks the mods in ~/.config/claude/mods
+EOF
+
+# =============================================================================
+# Dotfiles (git dir in ~/.dotfiles, with $HOME as the work tree)
 # =============================================================================
 section "Dotfiles"
 
 DOTFILES_DIR="$HOME/.dotfiles"
 DOTFILES_BACKUP="$HOME/.dotfiles-backup"
-
-# --- Install: Homebrew's git is newer than the one bundled with macOS ---
-brew_install git
-brew_install git-lfs
 
 dot() {
   git --git-dir="$DOTFILES_DIR" --work-tree="$HOME" "$@"
@@ -208,14 +233,9 @@ dot() {
 # Only on first run; after that, syncing is `dot pull` (alias in config.fish)
 if [ ! -d "$DOTFILES_DIR" ]; then
   echo "Cloning the dotfiles into $DOTFILES_DIR..."
-  git clone --bare https://github.com/EstebanMartin/dotfiles.git "$DOTFILES_DIR"
+  # The work tree is really $HOME (see `dot`), so the folder clone asks for is a throwaway
+  git clone --no-checkout --separate-git-dir="$DOTFILES_DIR" https://github.com/EstebanMartin/dotfiles.git "$(mktemp -d)"
   dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
-
-  # A bare clone doesn't track remote branches, so `pull` wouldn't know what to pull
-  dot config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
-  dot fetch origin
-  DOTFILES_BRANCH="$(dot symbolic-ref --short HEAD)"
-  dot branch --set-upstream-to="origin/$DOTFILES_BRANCH" "$DOTFILES_BRANCH"
 
   # Move aside any existing files the checkout would overwrite
   dot ls-tree -r --name-only HEAD | while IFS= read -r f; do
@@ -232,17 +252,12 @@ if [ ! -d "$DOTFILES_DIR" ]; then
 fi
 
 # --- Configure: hide the rest of $HOME from `dot status` ---
-if [ "$(dot config --get status.showUntrackedFiles || true)" != "no" ]; then
-  dot config status.showUntrackedFiles no
-fi
+dot config status.showUntrackedFiles no
 
 # =============================================================================
 # Fish (shell config itself lives in the dotfiles: ~/.config/fish/config.fish)
 # =============================================================================
 section "Fish shell"
-
-# --- Install ---
-brew_install fish
 
 # --- Configure: set as default shell ---
 FISH_PATH="$(brew --prefix)/bin/fish"
@@ -261,98 +276,14 @@ if [ "$LOGIN_SHELL" != "$FISH_PATH" ]; then
 fi
 
 # --- Configure: no "Last login" message ---
-[ -e "$HOME/.hushlogin" ] || touch "$HOME/.hushlogin"
+touch "$HOME/.hushlogin"
 
 # =============================================================================
-# Neovim
+# Nvim.app
 # =============================================================================
-section "Neovim and its tools"
+section "Nvim.app"
 
-# --- Install ---
-brew_install neovim
-
-# --- ripgrep: used by fzf-lua's live_grep_native (<leader>fg) ---
-brew_install ripgrep
-
-# --- Tree-sitter: CLI that nvim-treesitter builds parsers with ---
-brew_install tree-sitter-cli
-
-# --- Language servers (vim.lsp.enable in plugin/nvim-lspconfig.lua) ---
-brew_install efm-langserver
-brew_install fish-lsp
-brew_install lua-language-server
-brew_install yaml-language-server
-
-# --- Tools used by ftplugin/json.lua, lua/bruno/ and lua/opencollection/ ---
-brew_install jq
-brew_install bruno-cli
-brew_install node
-npm_install fixjson
-
-# --- 1Password: the app holds the SSH keys (agent set up in ~/.ssh/config) ---
-# Checked by path, since it's often installed without Homebrew
-[ -d /Applications/1Password.app ] || brew_cask_install 1password
-
-# --- 1Password CLI (`op`): resolves Bruno secrets in lua/bruno/ and lua/opencollection/ ---
-brew_cask_install 1password-cli
-
-# =============================================================================
-# Go
-# =============================================================================
-section "Go"
-
-# --- Install: toolchain, plus gopls (the language server nvim's gopls config uses) ---
-brew_install go
-brew_install gopls
-
-# --- Install: debugger for nvim-dap-go, linter that efm runs ---
-brew_install delve
-brew_install golangci-lint
-
-# =============================================================================
-# fzf
-# =============================================================================
-section "fzf"
-
-# --- Install ---
-brew_install fzf
-
-# =============================================================================
-# tmux (config in ~/.config/tmux)
-# =============================================================================
-section "tmux"
-
-# --- Install ---
-brew_install tmux
-
-# =============================================================================
-# GitHub CLI (config in ~/.config/gh)
-# =============================================================================
-section "GitHub CLI"
-
-# --- Install ---
-brew_install gh
-
-# =============================================================================
-# mycli (MySQL client; config in ~/.myclirc)
-# =============================================================================
-section "mycli"
-
-# --- Install ---
-brew_install mycli
-
-# =============================================================================
-# Ghostty
-# =============================================================================
-section "Ghostty"
-
-# --- Install ---
-brew_cask_install ghostty
-
-# --- Font: Iosevka (Iosevka Term is used in ~/.config/ghostty/config) ---
-brew_cask_install font-iosevka
-
-# --- Nvim.app: opens files from Finder in nvim inside Ghostty (source in scripts/applescript/nvim-app.applescript) ---
+# Opens files from Finder in nvim inside Ghostty (source in scripts/applescript/nvim-app.applescript) ---
 # Rebuilt only when the source or nvim's path changes; the hash of both is stored in the app's Info.plist
 NVIM_APP="$HOME/Applications/Nvim.app"
 NVIM_APP_SRC="$HOME/.config/scripts/applescript/nvim-app.applescript"
@@ -374,15 +305,8 @@ if [ "$(/usr/libexec/PlistBuddy -c "Print :NvimAppHash" "$NVIM_APP/Contents/Info
     -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:1 string public.data" "$plist"
 
   # Icon: the logo Homebrew's neovim ships (only 128px), replacing the default droplet icon
-  icon_src="$(brew --prefix)/share/icons/hicolor/128x128/apps/nvim.png"
-  iconset="$(mktemp -d)/nvim.iconset"
-  mkdir "$iconset"
-  for s in 16 32 128 256 512; do
-    sips -z "$s" "$s" "$icon_src" --out "$iconset/icon_${s}x${s}.png" >/dev/null
-    sips -z "$((s * 2))" "$((s * 2))" "$icon_src" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$iconset" -o "$NVIM_APP/Contents/Resources/nvim.icns"
-  rm -rf "$(dirname "$iconset")"
+  sips -s format icns -z 512 512 "$(brew --prefix)/share/icons/hicolor/128x128/apps/nvim.png" \
+    --out "$NVIM_APP/Contents/Resources/nvim.icns" >/dev/null
   /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$plist" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile nvim" "$plist"
   rm -f "$NVIM_APP/Contents/Resources/Assets.car" "$NVIM_APP/Contents/Resources/droplet.icns"
@@ -406,9 +330,6 @@ if [ ! -x "$HOME/.local/bin/claude" ]; then
   echo "Installing Claude Code..."
   /bin/bash -c "$(curl -fsSL https://claude.ai/install.sh)"
 fi
-
-# --- TypeScript: `tsc -p <mod folder>` type-checks the mods in ~/.config/claude/mods ---
-brew_install typescript
 
 # =============================================================================
 # Finishing up: sign-ins that need the user, one at a time.
