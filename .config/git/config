@@ -1,126 +1,112 @@
-[core]
-	editor = nvim
-	# Cache the untracked-file scan in the index so `git status` (and the shell prompt)
-	# stays fast in big repos; bare-layout clones (wt clone) get no per-repo setting
-	untrackedCache = true
-
-[advice]
-	# Suppress the "skipped cherry pick" warning during rebases
-	skippedCherryPicks = false
-
 [user]
 	name = Esteban Ramirez
 	email = 6530285+EstebanMartin@users.noreply.github.com
 	# Public half of the SSH key in 1Password; override in config.local for a different key
 	signingkey = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBA054wZte0l5xLqpx2KjcM8glUMRL+l1FYwbtI/ydtW
 
-[commit]
-	# Sign every commit with the SSH key above
-	gpgsign = true
-
-	# Show the diff being committed below the message in the editor
-	verbose = true
-
 [gpg]
+	# The 1Password SSH agent signs, so the private key never leaves the vault
 	format = ssh
 
-[gpg "ssh"]
-	# 1Password signs with the key without it ever leaving the vault
-	program = /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+[commit]
+	gpgsign = true
+	# Shows the diff in the editor, to review it while writing the message
+	verbose = true
+
+[core]
+	editor = nvim
+	# Keeps `git status` and the shell prompt fast in big repos
+	untrackedCache = true
+
+[init]
+	defaultBranch = master
 
 [url "ssh://git@github.com/"]
-	# Push over SSH; fetch over HTTPS (credentials from gh below) so sandboxed
-	# clones like Homebrew's, which can't reach the SSH agent, still work
+	# Only pushes use SSH: sandboxed clones, like Homebrew's, can't reach the SSH agent
 	pushInsteadOf = https://github.com/
 
-# HTTPS credentials from `gh auth setup-git`; the empty helper clears inherited ones
 [credential "https://github.com"]
+	# The empty helper clears inherited ones, so only gh answers
 	helper =
-	helper = !/opt/homebrew/bin/gh auth git-credential
+	helper = !gh auth git-credential
+
 [credential "https://gist.github.com"]
 	helper =
-	helper = !/opt/homebrew/bin/gh auth git-credential
+	helper = !gh auth git-credential
 
-# Replaces large files in the repo with text pointers, storing the actual content on a separate server
+# Written by `git lfs install`; repos with large files need it
 [filter "lfs"]
 	process = git-lfs filter-process
 	required = true
 	clean = git-lfs clean -- %f
 	smudge = git-lfs smudge -- %f
 
-[init]
-	defaultBranch = master
-
-[merge]
-	# Like diff3 but cleaner — shows base content in conflict markers
-	conflictstyle = zdiff3
-
-[diff]
-	# Highlight moved blocks of code differently from added/removed lines
-	colorMoved = default
-
-	# Ignores whitespace/indentation shifts when tracking moved code
-	colorMovedWS = allow-indentation-change
-
-	# Diff algorithm that aligns on unique lines, giving more readable hunks
-	algorithm = histogram
-
-[interactive]
-	# Instantly accepts staging choices without needing to press Enter
-	singleKey = true
-
-[rerere]
-	# Remember conflict resolutions and replay them automatically
-	enabled = true
-
-[rebase]
-	# Stash uncommitted changes before rebase, restore after
-	autoStash = true
-
-	# Automatically update dependent branches during rebase (requires Git 2.38+)
-	updateRefs = true
-
-[branch]
-	# Show most recently committed branches first
-	sort = -committerdate
+[fetch]
+	# Hides branches already deleted on the remote
+	prune = true
 
 [pull]
 	rebase = true
 
-[fetch]
-	# Remove remote-tracking branches that no longer exist on the remote
-	prune = true
-
-	# Automatically delete local tags that were removed from the remote
-	pruneTags = true
-
 [push]
-	# Automatically set upstream when pushing a new branch
+	# Avoids typing --set-upstream on the first push of a branch
 	autoSetupRemote = true
 
-[help]
-	# Suggest a correction on typos and ask before running it
-	autocorrect = prompt
+[rebase]
+	# Allows rebasing with uncommitted changes
+	autoStash = true
+	# Keeps stacked branches in place when the one below them is rebased
+	updateRefs = true
+
+[rerere]
+	# Avoids solving the same conflict twice
+	enabled = true
+
+[merge]
+	# Also shows the original code, to see what each side changed
+	conflictstyle = zdiff3
+
+[diff]
+	# More readable than the default when code moves around
+	algorithm = histogram
+	# Tells moved code apart from new code, even if its indentation changed
+	colorMoved = default
+	colorMovedWS = allow-indentation-change
+
+[interactive]
+	# No Enter needed after each answer in `git add -p`
+	singleKey = true
+
+[branch]
+	# Most recent first
+	sort = -committerdate
 
 [tag]
-	# Sort by version number instead of lexicographically (v1.2 before v1.10)
+	# Puts v1.2 before v1.10
 	sort = version:refname
 
+[help]
+	# Offers to run the right command after a typo
+	autocorrect = prompt
+
+[advice]
+	# Rebasing onto a branch that already has some of the commits is normal
+	skippedCherryPicks = false
+
 [alias]
+	# Starts a branch from the main repo's default branch, also when origin is a fork
 	start = "!f() { \
 		remote=$(git remote | grep -E '^(upstream|canonical)$' | head -1); \
 		remote=${remote:-origin}; \
-		git fetch -p \"$remote\" && \
+		git fetch \"$remote\" && \
 		git switch -c \"$1\" \"$remote/HEAD\" && \
 		git push -u origin \"$1\"; \
 	}; f"
-	save = "!f() { \
-		git add -A && \
-		git commit -m \"${1:-CHECKPOINT}\"; \
-	}; f"
+	# Checkpoint of all the work in progress; `resume` undoes it and keeps the changes
+	save = "!f() { git add -A && git commit -m \"${1:-CHECKPOINT}\"; }; f"
 	resume = reset HEAD~1
 	root = rev-parse --show-toplevel
 
-# Machine-specific overrides (e.g. work email), untracked via the *.local.* ignore rule; last so it wins
+# Per-machine overrides (e.g. work email), last so they win
 [include]
 	path = ~/.config/git/config.local
