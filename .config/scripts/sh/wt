@@ -1,10 +1,11 @@
 #!/bin/sh
 # wt - git worktree helper for the bare-repo layout:
-#   <project>/.bare  +  <project>/<branch>/  (one worktree per branch, directory named after the branch)
+#   <project>/.bare      bare clone
+#   <project>/<branch>/  one worktree per branch, named after it
 #
-# Commands that move you somewhere (switch, checkout, prs, clone) write the target path to
-# $WT_CD_FILE when set, so the shell wrapper from `wt init <shell>` can cd. Without the wrapper
-# they print the path instead:  cd "$(wt switch my-branch)"
+# Commands that move you somewhere (switch, checkout, prs, clone) write the path
+# to $WT_CD_FILE when set, so the shell wrapper from `wt init <shell>` can cd
+# Without the wrapper they print it instead:  cd "$(wt switch my-branch)"
 
 set -u
 
@@ -12,18 +13,22 @@ usage() {
   cat <<'EOF'
 usage: wt <command> [args]
 
-  root                        current worktree, or the project dir when not inside one
-  list                        worktrees and their branches            (alias: ls)
-  switch [branch]             fzf over worktrees, or jump to <branch> (alias: sw)
+  root                        current worktree, or the project dir outside one
+  list                        worktrees and their branches           (alias: ls)
+  switch [branch]             fzf over worktrees or jump to <branch> (alias: sw)
   checkout [--push] <branch> [base]
-                              worktree for <branch>: reuse the branch, or create it
-                              untracked from <base> (default: HEAD of upstream/canonical/origin)
-                              --push also pushes a new branch to origin       (alias: co)
-  prs                         fzf over open PRs (gh), worktree named after the PR branch
-  clone <repo> [dir]          bare clone via gh, plus a worktree for the default branch
-  remove [branch...]          remove worktrees (branches are kept); with no args,
-                              fzf multi-select (Tab to mark)        (alias: rm)
-  init <bash|zsh|fish>        print the shell wrapper + completions; eval it in your rc file
+                              worktree for <branch>: reuse the branch, or
+                              create it untracked from <base> (default: HEAD
+                              of upstream, canonical or origin)
+                              --push also pushes new branches        (alias: co)
+  prs                         fzf over open PRs (gh), worktree named after the
+                              PR branch
+  clone <repo> [dir]          bare clone via gh, plus a worktree for the
+                              default branch
+  remove [branch...]          remove worktrees (keeps branches); with no args,
+                              fzf multi-select (Tab to mark)         (alias: rm)
+  init <bash|zsh|fish>        print the shell wrapper + completions; eval it in
+                              your rc file
 EOF
 }
 
@@ -46,9 +51,10 @@ cd_to() {
   fi
 }
 
-# directory that holds the worktrees: the project dir of a bare clone, the repo's parent otherwise
+# holds the worktrees: the project dir of a bare clone, else the repo's parent
 base_dir() {
-  if ! _common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  if ! _common=$(git rev-parse --path-format=absolute \
+    --git-common-dir 2>/dev/null); then
     die "not inside a git repository"
   fi
   case $_common in
@@ -57,7 +63,8 @@ base_dir() {
   esac
 }
 
-# "branch<TAB>path" per worktree (bare entry skipped, detached HEADs shown as "(detached)")
+# "branch<TAB>path" per worktree, without the bare entry
+# detached HEADs show as "(detached)"
 entries() {
   git worktree list --porcelain | awk '
     function flush() {
@@ -70,27 +77,31 @@ entries() {
 }
 
 path_for_branch() {
-  entries | awk -F'\t' -v b="$1" '$1 == b { print $2; found = 1; exit } END { exit !found }'
+  entries | awk -F'\t' -v b="$1" '
+    $1 == b { print $2; found = 1; exit }
+    END { exit !found }'
 }
 
 path_is_worktree() {
-  entries | awk -F'\t' -v p="$1" '$2 == p { found = 1; exit } END { exit !found }'
+  entries | awk -F'\t' -v p="$1" '
+    $2 == p { found = 1; exit }
+    END { exit !found }'
 }
 
-# the remote new work is based on: upstream or canonical (fork setups), else origin
+# new work is based on upstream or canonical (fork setups), else on origin
 default_remote() {
   _r=$(git remote | grep -E '^(upstream|canonical)$' | head -1)
   echo "${_r:-origin}"
 }
 
-# fzf over worktrees, prints the chosen branch(es) (nothing when cancelled); args go to fzf
+# prints the branches picked in fzf, nothing when cancelled; args go to fzf
 pick_worktree() {
   need fzf
   entries | fzf --delimiter='\t' --with-nth=1 --header='Branch' "$@" | cut -f1
 }
 
-# branch names also become directory names (and can come from forks), so reject anything
-# git wouldn't accept as a branch: leading '-', '..', empty components, control characters...
+# branch names become folder names and can come from forks, so reject what git
+# wouldn't accept: leading '-', '..', empty components, control characters...
 valid_branch() {
   case $1 in
     -*) die "invalid branch name: $1" ;;
@@ -104,7 +115,8 @@ cmd_root() {
   if git rev-parse --show-toplevel 2>/dev/null; then
     return 0
   fi
-  if ! _c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  if ! _c=$(git rev-parse --path-format=absolute \
+    --git-common-dir 2>/dev/null); then
     die "not inside a git repository"
   fi
   dirname "$_c"
@@ -165,7 +177,7 @@ cmd_checkout() {
     # branch only exists on origin
     git worktree add --track -b "$_b" "$_d" "origin/$_b" >&2 || return 1
   else
-    # new branch: based on <base>, never tracking it, so a plain push can't land on staging/main
+    # new branch: never tracks <base>, so a plain push can't land on it
     if [ -z "$_base" ]; then
       _base=$(default_remote)/HEAD
     fi
@@ -182,7 +194,8 @@ cmd_checkout() {
   cd_to "$_d"
 }
 
-# fast-forward an existing PR worktree to the PR's current head; never blocks the cd on failure
+# fast-forward an existing PR worktree to the PR's current head
+# never blocks the cd on failure
 update_pr_worktree() {
   _up=$1
   _un=$2
@@ -201,7 +214,8 @@ update_pr_worktree() {
     return 0
   fi
   if ! git -C "$_up" merge --ff-only "$_sha" >&2; then
-    echo "wt: could not fast-forward '$_ub' to PR #$_un (local changes or diverged history)" >&2
+    echo "wt: could not fast-forward '$_ub' to PR #$_un" \
+      "(local changes or diverged history)" >&2
   fi
   return 0
 }
@@ -224,19 +238,22 @@ cmd_prs() {
   _fork=$(printf '%s' "$_sel" | cut -f4)
   valid_branch "$_b"
 
-  # push.autoSetupRemote would send a plain `git push` to the same-named remote branch, so a
-  # fork PR must not share its branch name with one (typically main/staging/develop)
+  # push.autoSetupRemote sends a plain `git push` to the same-named remote
+  # branch, so a fork PR must not share its name (typically main/staging)
   if [ "$_fork" = true ]; then
     for _r in $(git remote); do
       if git show-ref -q --verify "refs/remotes/$_r/$_b"; then
-        die "PR is from a fork and its branch '$_b' has the same name as $_r/$_b; pushing from it could update that branch, so wt won't create it"
+        die "PR is from a fork and its branch '$_b' has the same name" \
+          "as $_r/$_b; pushing from it could update that branch," \
+          "so wt won't create it"
       fi
     done
   fi
 
-  # Reuse an existing worktree for this branch or at its target path. A fork's branch name means
-  # nothing here ("main", "develop"...): never reuse a same-named worktree or local branch for it,
-  # and never set an upstream (a plain push would land on the same-named branch of the real repo).
+  # Reuse an existing worktree for this branch or at its target path
+  # Except for forks, whose branch names mean nothing here ("main"...): never
+  # reuse a same-named worktree or branch for them, and never set an upstream
+  # (a plain push would land on the same-named branch of the real repo)
   _d=$(base_dir)/$_b
   _existing=""
   if _p=$(path_for_branch "$_b"); then
@@ -246,7 +263,8 @@ cmd_prs() {
   fi
   if [ -n "$_existing" ]; then
     if [ "$_fork" = true ]; then
-      die "PR is from a fork and worktree '$_existing' already exists; remove or rename that first"
+      die "PR is from a fork and worktree '$_existing' already exists;" \
+        "remove or rename that first"
     fi
     update_pr_worktree "$_existing" "$_n" "$_b"
     cd_to "$_existing"
@@ -263,7 +281,8 @@ cmd_prs() {
 
   if git show-ref -q --verify "refs/heads/$_b"; then
     if [ "$_fork" = true ]; then
-      die "PR is from a fork and local branch '$_b' already exists; delete or rename it first"
+      die "PR is from a fork and local branch '$_b' already exists;" \
+        "delete or rename it first"
     fi
     git worktree add "$_d" "$_b" >&2 || return 1
   else
@@ -313,7 +332,8 @@ cmd_clone() {
   cd_to "$PWD/$_def"
 }
 
-# remove one worktree (the branch is left alone); returns 1 instead of exiting so a batch can continue
+# remove one worktree, keeping its branch
+# returns 1 instead of exiting, so a batch can continue
 remove_one() {
   _b=$1
   if ! _p=$(path_for_branch "$_b"); then
@@ -323,7 +343,8 @@ remove_one() {
   _base=$(base_dir)
   git worktree remove "$_p" >&2 || return 1
 
-  # drop now-empty parents of slashed branch names (feature/x -> feature/), never above the project dir
+  # drop parents left empty by slashed names (feature/x -> feature/),
+  # never above the project dir
   case $_p in
     "$_base"/*)
       _parent=$(dirname "$_p")
@@ -333,14 +354,14 @@ remove_one() {
       ;;
   esac
 
-  # the shell was inside the removed worktree: land in the project dir instead of a dead cwd
+  # the shell was inside the removed worktree: move it to the project dir
   case $PWD/ in
     "$_p"/*) cd_to "$_base" ;;
   esac
   return 0
 }
 
-# wt remove [branch...]: with no args, fzf multi-select (Tab marks, Enter confirms)
+# with no args, fzf multi-select (Tab marks, Enter confirms)
 cmd_remove() {
   if [ $# -gt 0 ]; then
     _list=$(printf '%s\n' "$@")
@@ -363,14 +384,18 @@ EOF2
 # candidate lists for shell completion; always quiet
 cmd_complete() {
   case ${1:-} in
-    subcommands) printf '%s\n' root list switch checkout prs clone remove init ;;
+    subcommands)
+      printf '%s\n' root list switch checkout prs clone remove init ;;
     shells) printf '%s\n' bash zsh fish ;;
     worktrees) entries 2>/dev/null | cut -f1 ;;
     branches)
-      git for-each-ref --format='%(refname)' refs/heads refs/remotes 2>/dev/null |
-        sed -E 's#^refs/(heads|remotes/[^/]+)/##' | grep -v '^HEAD$' | sort -u ;;
+      git for-each-ref --format='%(refname)' \
+        refs/heads refs/remotes 2>/dev/null |
+        sed -E 's#^refs/(heads|remotes/[^/]+)/##' | grep -v '^HEAD$' |
+        sort -u ;;
     bases)
-      git for-each-ref --format='%(refname)' refs/remotes refs/heads 2>/dev/null |
+      git for-each-ref --format='%(refname)' \
+        refs/remotes refs/heads 2>/dev/null |
         sed -E 's#^refs/(heads|remotes)/##' | grep -v '/HEAD$' ;;
   esac
   return 0
@@ -418,10 +443,12 @@ _wt_complete() {
         [ "\$COMP_CWORD" -eq 2 ] && words=\$('$_q' __complete shells) ;;
     esac
   fi
-  # no compgen -W: it expands \$(...) and backticks, and branch names may contain them
+  # no compgen -W: it expands \$(...) and backticks, valid in branch names
   COMPREPLY=()
   while IFS= read -r w; do
-    case \$w in "\$cur"*) COMPREPLY[\${#COMPREPLY[@]}]=\$(printf '%q' "\$w") ;; esac
+    case \$w in
+      "\$cur"*) COMPREPLY[\${#COMPREPLY[@]}]=\$(printf '%q' "\$w") ;;
+    esac
   done <<< "\$words"
 }
 complete -F _wt_complete wt
@@ -436,8 +463,10 @@ _wt() {
     case \$words[2] in
       checkout | co)
         if [[ \$words[CURRENT] == -* ]]; then cands=(--push)
-        elif (( CURRENT == 3 )); then cands=(\${(f)"\$('$_q' __complete branches)"})
-        elif (( CURRENT == 4 )); then cands=(\${(f)"\$('$_q' __complete bases)"})
+        elif (( CURRENT == 3 )); then
+          cands=(\${(f)"\$('$_q' __complete branches)"})
+        elif (( CURRENT == 4 )); then
+          cands=(\${(f)"\$('$_q' __complete bases)"})
         fi ;;
       switch | sw | remove | rm)
         (( CURRENT == 3 )) && cands=(\${(f)"\$('$_q' __complete worktrees)"}) ;;
@@ -454,9 +483,8 @@ EOF
     fish)
       cat <<EOF
 function wt --description 'Git worktree helper'
-    # Commands that move you print the target path on stdout when WT_CD_FILE is unset,
-    # so capture just those (no temp file, no mktemp/env/cat/rm processes); everything
-    # else keeps its stdout. stderr always goes to the terminal.
+    # Without WT_CD_FILE, commands that move you print the path: capture only
+    # those, which avoids a temp file. The rest print to the terminal as usual
     switch "\$argv[1]"
         case switch sw checkout co prs clone remove rm
             set -l _wt_dest (command '$_q' \$argv)
@@ -469,7 +497,8 @@ function wt --description 'Git worktree helper'
 end
 
 complete -c wt -f
-complete -c wt -n __fish_use_subcommand -a root -d 'Current worktree or project dir'
+complete -c wt -n __fish_use_subcommand -a root \\
+  -d 'Current worktree or project dir'
 complete -c wt -n __fish_use_subcommand -a list -d 'List worktrees'
 complete -c wt -n __fish_use_subcommand -a switch -d 'Jump to a worktree'
 complete -c wt -n __fish_use_subcommand -a checkout -d 'Worktree for a branch'
@@ -477,11 +506,16 @@ complete -c wt -n __fish_use_subcommand -a prs -d 'Worktree for an open PR'
 complete -c wt -n __fish_use_subcommand -a clone -d 'Bare clone with worktree'
 complete -c wt -n __fish_use_subcommand -a remove -d 'Remove a worktree'
 complete -c wt -n __fish_use_subcommand -a init -d 'Print shell integration'
-complete -c wt -n '__fish_seen_subcommand_from checkout co' -l push -d 'Push a new branch to origin'
-complete -c wt -n '__fish_seen_subcommand_from checkout co; and __fish_is_nth_token 2' -a "(command '$_q' __complete branches)"
-complete -c wt -n '__fish_seen_subcommand_from checkout co; and __fish_is_nth_token 3' -a "(command '$_q' __complete bases)"
-complete -c wt -n '__fish_seen_subcommand_from switch sw remove rm; and __fish_is_nth_token 2' -a "(command '$_q' __complete worktrees)"
-complete -c wt -n '__fish_seen_subcommand_from init; and __fish_is_nth_token 2' -a "(command '$_q' __complete shells)"
+complete -c wt -n '__fish_seen_subcommand_from checkout co' -l push \\
+  -d 'Push a new branch to origin'
+complete -c wt -n '__fish_seen_subcommand_from checkout co' \\
+  -n '__fish_is_nth_token 2' -a "(command '$_q' __complete branches)"
+complete -c wt -n '__fish_seen_subcommand_from checkout co' \\
+  -n '__fish_is_nth_token 3' -a "(command '$_q' __complete bases)"
+complete -c wt -n '__fish_seen_subcommand_from switch sw remove rm' \\
+  -n '__fish_is_nth_token 2' -a "(command '$_q' __complete worktrees)"
+complete -c wt -n '__fish_seen_subcommand_from init' \\
+  -n '__fish_is_nth_token 2' -a "(command '$_q' __complete shells)"
 EOF
       ;;
     *) die "usage: wt init <bash|zsh|fish>" ;;

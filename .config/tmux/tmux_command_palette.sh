@@ -6,27 +6,34 @@ if ! command -v fzf >/dev/null; then
     exit 1
 fi
 
+# Created detached (-d) because this script has no terminal to attach it to
+create_session='new-session -d -s "%1" -c "#{pane_current_path}"'
+# "if" skips an empty name, which would create a nameless session
+new_session="if -F '%1' { $create_session ; switch-client -t '=%1:' }"
+
 # Label, then its tmux command, written as at the prefix-: prompt
 entries=(
-    # --- Sessions ---
-    # "send-keys -K" presses the real shortcut, so its picker lives only in tmux.conf
+    # --- Sessions -------------------------------------------------------------
+    # "send-keys -K" presses the real shortcut: its picker lives in tmux.conf
     "Select Session"         'send-keys -K C-b s'
-    # Created detached (-d) because this script has no terminal to attach it to
-    # "if" skips an empty name, which would create a nameless session
-    "New Session"            'command-prompt -p "Session name:" { if -F "%1" { new-session -d -s "%1" -c "#{pane_current_path}" ; switch-client -t "=%1:" } }'
+    "New Session"
+        "command-prompt -p 'Session name:' { $new_session }"
     "Rename Session"         'command-prompt -I "#S" { rename-session "%%" }'
     "Detach Session"         'detach-client'
-    "Kill Current Session"   'confirm-before -p "Kill this session? (y/n)" { kill-session }'
-    "Kill Server"            'confirm-before -p "Kill all sessions? (y/n)" { kill-server }'
+    "Kill Current Session"
+        'confirm-before -p "Kill this session? (y/n)" { kill-session }'
+    "Kill Server"
+        'confirm-before -p "Kill all sessions? (y/n)" { kill-server }'
 
-    # --- Windows ---
+    # --- Windows --------------------------------------------------------------
     "New Window"             'new-window -c "#{pane_current_path}"'
     "Select Window"          'send-keys -K C-b w'
     "Rename Window"          'command-prompt -I "#W" { rename-window "%%" }'
     "Kill Current Window"    'kill-window'
-    "Kill Other Windows"     'confirm-before -p "Kill other windows? (y/n)" { kill-window -a }'
+    "Kill Other Windows"
+        'confirm-before -p "Kill other windows? (y/n)" { kill-window -a }'
 
-    # --- Panes ---
+    # --- Panes ----------------------------------------------------------------
     "Split Horizontal"       'split-window -v -c "#{pane_current_path}"'
     "Split Vertical"         'split-window -h -c "#{pane_current_path}"'
     "Select Pane"            'display-panes'
@@ -35,11 +42,13 @@ entries=(
     "Move Pane to Window"    'break-pane'
     "Restart Pane"           'respawn-pane -k'
     "Kill Current Pane"      'kill-pane'
-    "Kill Other Panes"       'confirm-before -p "Kill other panes? (y/n)" { kill-pane -a }'
+    "Kill Other Panes"
+        'confirm-before -p "Kill other panes? (y/n)" { kill-pane -a }'
 
-    # --- Other ---
+    # --- Other ----------------------------------------------------------------
     "Enter Copy Mode"        'copy-mode'
-    "Reload Config"          'source-file ~/.config/tmux/tmux.conf ; display-message "Tmux config reloaded"'
+    "Reload Config"
+        'source-file ~/.config/tmux/tmux.conf ; display-message "Reloaded"'
 )
 
 # Only labels are shown (with-nth), only the command is returned (accept-nth)

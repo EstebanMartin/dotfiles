@@ -1,7 +1,7 @@
 [user]
 	name = Esteban Ramirez
 	email = 6530285+EstebanMartin@users.noreply.github.com
-	# Public half of the SSH key in 1Password; override in config.local for a different key
+	# Public half of the key in 1Password; config.local can override it
 	signingkey = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBA054wZte0l5xLqpx2KjcM8glUMRL+l1FYwbtI/ydtW
 
 [gpg]
@@ -22,7 +22,7 @@
 	defaultBranch = master
 
 [url "ssh://git@github.com/"]
-	# Only pushes use SSH: sandboxed clones, like Homebrew's, can't reach the SSH agent
+	# Only pushes use SSH: sandboxed clones (Homebrew) can't reach the agent
 	pushInsteadOf = https://github.com/
 
 [credential "https://github.com"]
@@ -94,7 +94,7 @@
 	skippedCherryPicks = false
 
 [alias]
-	# Starts a branch from the main repo's default branch, also when origin is a fork
+	# Branches from the main repo's default branch, even in a fork
 	start = "!f() { \
 		remote=$(git remote | grep -E '^(upstream|canonical)$' | head -1); \
 		remote=${remote:-origin}; \
@@ -102,7 +102,7 @@
 		git switch -c \"$1\" \"$remote/HEAD\" && \
 		git push -u origin \"$1\"; \
 	}; f"
-	# Checkpoint of all the work in progress; `resume` undoes it and keeps the changes
+	# Checkpoint of all current work; `resume` undoes it, keeping the changes
 	save = "!f() { git add -A && git commit -m \"${1:-CHECKPOINT}\"; }; f"
 	resume = reset HEAD~1
 	root = rev-parse --show-toplevel

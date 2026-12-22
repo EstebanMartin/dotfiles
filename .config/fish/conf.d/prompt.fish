@@ -13,12 +13,17 @@ function fish_prompt
     end
 
     # Makes it obvious that this isn't the local shell
-    set -q SSH_CONNECTION; and echo -n (set_color bryellow)(prompt_hostname)(set_color normal)' '
+    set -q SSH_CONNECTION
+    and echo -n (set_color bryellow)(prompt_hostname)(set_color normal)' '
 
-    __prompt_git; or echo -n (set_color cyan)(prompt_pwd --full-length-dirs 4)(set_color normal)
+    if not __prompt_git
+        set -l folder (prompt_pwd --full-length-dirs 4)
+        echo -n (set_color cyan)$folder(set_color normal)
+    end
 
     set -l job_count (count (jobs -p))
-    test $job_count -gt 0; and echo -n ' '(set_color yellow)"✦$job_count"(set_color normal)
+    test $job_count -gt 0
+    and echo -n ' '(set_color yellow)"✦$job_count"(set_color normal)
 
     echo
     __prompt_glyph $last_pipestatus
@@ -26,7 +31,8 @@ end
 
 # Example: "repo/worktree [branch MERGING M2 ?1] folder"
 function __prompt_git
-    set -l repo (git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir --show-prefix 2>/dev/null)
+    set -l repo (git rev-parse --path-format=absolute --show-toplevel \
+        --git-dir --git-common-dir --show-prefix 2>/dev/null)
     or return
     set -l root $repo[1]
     set -l git_dir $repo[2]
@@ -34,7 +40,8 @@ function __prompt_git
     set -l folder $repo[4]
 
     # Without --no-optional-locks, the prompt could block other git commands
-    set -l git_status (git --no-optional-locks status --porcelain=v2 --branch --show-stash 2>/dev/null)
+    set -l git_status (git --no-optional-locks status --porcelain=v2 \
+        --branch --show-stash 2>/dev/null)
     set -l branch (string match -rg '^# branch\.head (.+)' $git_status)
 
     set -l repo_name (path basename $root)
@@ -49,10 +56,11 @@ function __prompt_git
                 # Worktrees can be nested, like "feat/login"
                 set worktree (string replace -- "$project_dir/" '' $root)
             case '*'
-                set repo_name (path basename $common_dir | string replace -r '\.git$' '')
+                set repo_name (path basename $common_dir \
+                    | string replace -r '\.git$' '')
         end
 
-        # Worktrees are usually named after their branch: don't show the name twice
+        # Worktrees usually have their branch's name: don't show it twice
         test "$worktree" = "$branch"; and set worktree ''
         set repo_name $repo_name/$worktree
     end
@@ -62,12 +70,16 @@ function __prompt_git
         set -l commit (string match -rg '^# branch\.oid (.{7})' $git_status)
         set details (set_color bryellow)"detached@$commit"(set_color normal)
     end
-    set -a details (__prompt_git_operation $git_dir) (__prompt_git_changes $git_status)
+    set -a details (__prompt_git_operation $git_dir)
+    set -a details (__prompt_git_changes $git_status)
 
     echo -n (set_color cyan)$repo_name(set_color normal)
-    echo -n ' '(set_color brblack)'['(set_color normal)"$details"(set_color brblack)']'(set_color normal)
+    echo -n ' '(set_color brblack)'['(set_color normal)"$details"
+    echo -n (set_color brblack)']'(set_color normal)
     if test -n "$folder"
-        echo -n ' '(set_color cyan)(prompt_pwd --full-length-dirs 3 (path normalize $folder))(set_color normal)
+        set folder (path normalize $folder)
+        set folder (prompt_pwd --full-length-dirs 3 $folder)
+        echo -n ' '(set_color cyan)$folder(set_color normal)
     end
 end
 
@@ -75,12 +87,16 @@ end
 function __prompt_git_operation -a git_dir
     set -l operation
     if test -d $git_dir/rebase-merge
-        set operation "REBASE $(cat $git_dir/rebase-merge/msgnum)/$(cat $git_dir/rebase-merge/end)"
+        set -l step (cat $git_dir/rebase-merge/msgnum)
+        set -l total (cat $git_dir/rebase-merge/end)
+        set operation "REBASE $step/$total"
     else if test -d $git_dir/rebase-apply
         set operation REBASE
         # `git am` shares this folder with rebase
         test -f $git_dir/rebase-apply/applying; and set operation AM
-        set operation "$operation $(cat $git_dir/rebase-apply/next)/$(cat $git_dir/rebase-apply/last)"
+        set -l step (cat $git_dir/rebase-apply/next)
+        set -l total (cat $git_dir/rebase-apply/last)
+        set operation "$operation $step/$total"
     else if test -f $git_dir/MERGE_HEAD
         set operation MERGING
     else if test -f $git_dir/CHERRY_PICK_HEAD
@@ -90,28 +106,34 @@ function __prompt_git_operation -a git_dir
     else if test -f $git_dir/BISECT_LOG
         set operation BISECTING
     end
-    test -n "$operation"; and echo (set_color bryellow)$operation(set_color normal)
+    test -n "$operation"
+    and echo (set_color bryellow)$operation(set_color normal)
 end
 
-# Prints one item per line, with the letters of `git status -s`: green is staged, red is not
+# Prints one item per line, with the letters of `git status -s`
+# Green is staged, red is not
 function __prompt_git_changes
     set -l git_status $argv
 
     set -l conflicts (string match -r '^u' $git_status | count)
-    test $conflicts -gt 0; and echo (set_color brred)"U$conflicts"(set_color normal)
+    test $conflicts -gt 0
+    and echo (set_color brred)"U$conflicts"(set_color normal)
 
     # Changed files look like "1 MD ...": first letter is staged, second is not
     for letter in M T A D R C
         set -l staged (string match -r "^[12] $letter" $git_status | count)
-        test $staged -gt 0; and echo (set_color green)"$letter$staged"(set_color normal)
+        test $staged -gt 0
+        and echo (set_color green)"$letter$staged"(set_color normal)
     end
     for letter in M T D
         set -l unstaged (string match -r "^[12] .$letter" $git_status | count)
-        test $unstaged -gt 0; and echo (set_color red)"$letter$unstaged"(set_color normal)
+        test $unstaged -gt 0
+        and echo (set_color red)"$letter$unstaged"(set_color normal)
     end
 
     set -l untracked (string match -r '^\?' $git_status | count)
-    test $untracked -gt 0; and echo (set_color red)"?$untracked"(set_color normal)
+    test $untracked -gt 0
+    and echo (set_color red)"?$untracked"(set_color normal)
 
     set -l stashes (string match -rg '^# stash (\d+)' $git_status)
     test -n "$stashes"; and echo (set_color blue)"\$$stashes"(set_color normal)
@@ -156,7 +178,9 @@ function fish_right_prompt
     contains -- --final-rendering $argv; and return
 
     string match -qv 0 -- $last_pipestatus
-    and echo -n (set_color brblack)"✘ "(string join '|' $last_pipestatus)(set_color normal)
+    or return
+    set -l codes (string join '|' $last_pipestatus)
+    echo -n (set_color brblack)"✘ $codes"(set_color normal)
 end
 
 # Printed as output, so slow commands keep their duration in scrollback
@@ -165,10 +189,15 @@ function __prompt_duration_footer --on-event fish_postexec
 
     # For interactive programs it would only measure how long they stayed open
     set -l program (string trim -- $argv[1] | string split -f1 ' ')
-    contains -- $program nvim vim vi less more man ssh mosh top htop btop tmux claude fzf fg ffg; and return
+    set -l interactive_programs nvim vim vi less more man ssh mosh top htop \
+        btop tmux claude fzf fg ffg
+    contains -- $program $interactive_programs; and return
 
     set -l seconds (math --scale=0 $CMD_DURATION / 1000)
     set -l duration {$seconds}s
-    test $seconds -ge 60; and set duration (math --scale=0 $seconds / 60)m(math $seconds % 60)s
+    if test $seconds -ge 60
+        set -l minutes (math --scale=0 $seconds / 60)
+        set duration {$minutes}m(math $seconds % 60)s
+    end
     echo (set_color brblack)"took $duration"(set_color normal)
 end

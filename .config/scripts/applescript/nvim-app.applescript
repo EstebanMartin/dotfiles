@@ -1,5 +1,6 @@
--- Source for ~/Applications/Nvim.app (built by setup.sh): lets Finder open files in nvim inside a new Ghostty window.
--- setup.sh fills in nvim's full path below, since apps don't get the shell's PATH.
+-- Lets Finder open files in nvim, inside a new Ghostty window
+-- Source for ~/Applications/Nvim.app, built by setup.sh
+-- setup.sh fills in nvim's full path, since apps don't get the shell's PATH
 property nvimCmd : "open -na Ghostty --args -e @NVIM@"
 
 on open theFiles

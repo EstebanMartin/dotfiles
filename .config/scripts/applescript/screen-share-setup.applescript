@@ -1,18 +1,21 @@
--- Before sharing the main display: move every visible window on it, except terminals and editors,
--- to the other display and fill it (through each app's Window menu "Move to ..." and "Fill").
+-- Run before sharing the main display: moves its windows to the other display
+-- and fills it, using "Move to ..." and "Fill" in each app's Window menu
+-- Terminals and editors stay
 use framework "AppKit"
 use scripting additions
 
-set skipApps to {"Ghostty", "Terminal", "WezTerm", "Kitty", "Bruno", "Code", "Cursor"}
+set skipApps to {"Ghostty", "Terminal", "WezTerm", "Kitty", ¬
+	"Bruno", "Code", "Cursor"}
 
-set mainFrame to ((current application's NSScreen's screens())'s objectAtIndex:0)'s frame()
+set allScreens to current application's NSScreen's screens()
+set mainFrame to (allScreens's objectAtIndex:0)'s frame()
 set {mainW, mainH} to item 2 of mainFrame
 
 tell application "System Events"
 	repeat with proc in (every process whose visible is true)
 		if name of proc is not in skipApps then
-			-- raising a window reorders the window list, so look for the next one from scratch after each move;
-			-- moved windows leave the main display, so this stops after at most one pass per window
+			-- raising a window reorders the list, so search again each time
+			-- moved windows leave the main display, so this always ends
 			repeat (count of windows of proc) times
 				set i to my firstWindowOnMain(proc, mainW, mainH)
 				if i is 0 then exit repeat
@@ -31,8 +34,9 @@ tell application "System Events"
 	end repeat
 end tell
 
--- Index of proc's first window whose top-left corner is on the main display, 0 if none.
--- Fetches every position in one Apple Event instead of one per window.
+-- Index of proc's first window on the main display (by its top-left corner),
+-- 0 if none
+-- Fetches every position in one Apple Event instead of one per window
 on firstWindowOnMain(proc, mainW, mainH)
 	tell application "System Events"
 		try

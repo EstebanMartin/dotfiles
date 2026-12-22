@@ -1,4 +1,5 @@
-# Hand-edited theme, based on fish's Simple theme. Edit this file directly; `fish_config theme choose` would overwrite it.
+# Hand-edited, based on fish's Simple theme
+# Edit this file directly: `fish_config theme choose` would overwrite it
 set --global fish_color_normal normal
 set --global fish_color_command blue --bold
 set --global fish_color_keyword magenta

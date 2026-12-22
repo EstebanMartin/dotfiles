@@ -43,7 +43,8 @@ end
 # ┃ 1Password SSH agent                                                        ┃
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 # Skipped over SSH, to keep a forwarded agent
-set -l macos_socket "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+set -l containers "$HOME/Library/Group Containers"
+set -l macos_socket "$containers/2BUA8C4S2C.com.1password/t/agent.sock"
 set -l linux_socket "$HOME/.1password/agent.sock"
 for socket in $macos_socket $linux_socket
     if test -S "$socket"; and not set -q SSH_CONNECTION
@@ -80,13 +81,16 @@ set -g fish_greeting
 
 # Ghostty usually loads this itself, except with `shell-integration = none`
 if set -q GHOSTTY_RESOURCES_DIR; and not functions -q __ghostty_setup
-    source "$GHOSTTY_RESOURCES_DIR/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish"
+    set -l integration "$GHOSTTY_RESOURCES_DIR/shell-integration/fish"
+    source "$integration/vendor_conf.d/ghostty-shell-integration.fish"
 end
 
 if type -q fzf
     fzf --fish | source
     # Makes ctrl-t respect .gitignore
-    type -q rg; and set -gx FZF_CTRL_T_COMMAND 'rg --files --hidden --glob "!.git"'
+    if type -q rg
+        set -gx FZF_CTRL_T_COMMAND 'rg --files --hidden --glob "!.git"'
+    end
 end
 
 # A plain `cd (git ...)` would go home outside a repo

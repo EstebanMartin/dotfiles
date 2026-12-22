@@ -1,5 +1,5 @@
 version: "1"
 aliases:
-    # Fuzzy-pick an open PR and check it out (plain `gh pr checkout` only lists the latest 10)
+    # Fuzzy-pick an open PR (plain `gh pr checkout` only lists the latest 10)
     prs: >-
         !gh pr list --limit 100 --json number,title --jq '.[] | "\(.number)\t\(.title)"' | fzf --delimiter='\t' --bind 'enter:become(gh pr checkout {1})'

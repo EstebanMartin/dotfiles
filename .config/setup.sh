@@ -29,10 +29,11 @@ todo() {
 print_summary() {
   status=$?
   if "$logout_needed"; then
-    todo "Log out and back in, so the new appearance, keyboard and trackpad settings apply"
+    todo "Log out and back in, so the new macOS settings apply"
   fi
   if [ "$status" -ne 0 ]; then
-    printf '\nSetup stopped early because of an error (see above). Fix it and rerun: finished steps are skipped.\n'
+    printf '\nSetup stopped early because of an error (see above).\n'
+    printf 'Fix it and rerun: finished steps are skipped.\n'
   else
     printf '\nSetup finished.\n'
   fi
@@ -46,7 +47,7 @@ todos=""
 logout_needed=false
 trap print_summary EXIT # also runs when a step fails
 
-# Write a macOS default if it differs, and set defaults_changed=true when it does
+# Write a macOS default if it differs, and set defaults_changed=true if so
 set_default() {
   domain="$1" key="$2" type="$3" value="$4"
 
@@ -69,28 +70,31 @@ set_default() {
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 section "macOS settings"
 
-# --- Dock: auto-hide, on the left, no delay/animation ---
+# --- Dock: auto-hide, on the left, no delay/animation -------------------------
 defaults_changed=false
 set_default com.apple.dock autohide -bool true
 set_default com.apple.dock orientation -string left
 set_default com.apple.dock autohide-delay -float 0
 set_default com.apple.dock autohide-time-modifier -float 0
-set_default com.apple.dock show-recents -bool false  # no "recent apps" in the Dock
-set_default com.apple.dock mru-spaces -bool false    # don't reorder Spaces by recent use
+# No "recent apps" in the Dock
+set_default com.apple.dock show-recents -bool false
+# Don't reorder Spaces by recent use
+set_default com.apple.dock mru-spaces -bool false
 if "$defaults_changed"; then
   echo "Restarting the Dock"
   killall Dock
 fi
 
-# --- Appearance: switch between light and dark automatically ---
+# --- Appearance: switch between light and dark automatically ------------------
 defaults_changed=false
 set_default NSGlobalDomain AppleInterfaceStyleSwitchesAutomatically -bool true
 if "$defaults_changed"; then
-  defaults delete NSGlobalDomain AppleInterfaceStyle 2>/dev/null || true # clear the fixed style
+  # Clear the fixed style
+  defaults delete NSGlobalDomain AppleInterfaceStyle 2>/dev/null || true
   logout_needed=true
 fi
 
-# --- Keyboard ---
+# --- Keyboard -----------------------------------------------------------------
 # Fast key repeat, no accent popup, no autocorrect, smart quotes or smart dashes
 defaults_changed=false
 set_default NSGlobalDomain ApplePressAndHoldEnabled -bool false
@@ -101,12 +105,17 @@ set_default NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
 set_default NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 if "$defaults_changed"; then logout_needed=true; fi
 
-# --- Keyboard: Caps Lock acts as Control on the built-in keyboard ---
-# macOS stores this per keyboard: by alt_handler_id on Apple Silicon, by vendor and product on Intel
+# --- Keyboard: Caps Lock acts as Control on the built-in keyboard -------------
+# macOS stores this per keyboard: by alt_handler_id on Apple Silicon,
+# by vendor and product on Intel
 builtin_keyboard_id() {
   ioreg -r -c AppleHIDKeyboardEventDriverV2 -d 1 | awk -F' = ' '
-    function print_id() { if (builtin) print (alt != "" ? "alt_handler_id-" alt : vendor "-" product "-0") }
-    /^\+-o/ { print_id(); builtin = 0; alt = ""; vendor = ""; product = "" } # next keyboard
+    function print_id() {
+      if (!builtin) return
+      print (alt != "" ? "alt_handler_id-" alt : vendor "-" product "-0")
+    }
+    # Next keyboard
+    /^\+-o/ { print_id(); builtin = 0; alt = vendor = product = "" }
     /"Built-In" = Yes/ { builtin = 1 }
     /"alt_handler_id" =/ { alt = $2 }
     /"VendorID" =/ { vendor = $2 }
@@ -118,33 +127,40 @@ if [ -n "$keyboard_id" ]; then
   mapping_key="com.apple.keyboard.modifiermapping.$keyboard_id"
   caps_lock=$((0x700000039))
   control=$((0x7000000E4))
+  from=HIDKeyboardModifierMappingSrc
+  to=HIDKeyboardModifierMappingDst
 
-  current="$(defaults -currentHost read -g "$mapping_key" 2>/dev/null | tr -d ' \n')"
-  expected="({HIDKeyboardModifierMappingDst=$control;HIDKeyboardModifierMappingSrc=$caps_lock;})"
+  current="$(defaults -currentHost read -g "$mapping_key" 2>/dev/null |
+    tr -d ' \n')"
+  expected="({$to=$control;$from=$caps_lock;})"
   if [ "$current" != "$expected" ]; then
     # Saved setting, only read at login
     defaults -currentHost write -g "$mapping_key" -array "<dict>
-      <key>HIDKeyboardModifierMappingSrc</key><integer>$caps_lock</integer>
-      <key>HIDKeyboardModifierMappingDst</key><integer>$control</integer>
+      <key>$from</key><integer>$caps_lock</integer>
+      <key>$to</key><integer>$control</integer>
     </dict>"
 
     # Current session, lost on restart
-    hidutil property --matching '{"Built-In":1,"PrimaryUsagePage":1,"PrimaryUsage":6}' --set "{\"UserKeyMapping\":[{
-      \"HIDKeyboardModifierMappingSrc\":$caps_lock,
-      \"HIDKeyboardModifierMappingDst\":$control
+    keyboard='{"Built-In":1,"PrimaryUsagePage":1,"PrimaryUsage":6}'
+    hidutil property --matching "$keyboard" --set "{\"UserKeyMapping\":[{
+      \"$from\":$caps_lock,
+      \"$to\":$control
     }]}" >/dev/null
 
     echo "Set Caps Lock to Control on the built-in keyboard"
   fi
 fi
 
-# --- Trackpad: tap to click ---
+# --- Trackpad: tap to click ---------------------------------------------------
 defaults_changed=false
-set_default com.apple.AppleMultitouchTrackpad Clicking -bool true                  # built-in
-set_default com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true # Magic Trackpad
+# Built-in
+set_default com.apple.AppleMultitouchTrackpad Clicking -bool true
+# Magic Trackpad
+set_default com.apple.driver.AppleBluetoothMultitouch.trackpad \
+  Clicking -bool true
 if "$defaults_changed"; then logout_needed=true; fi
 
-# --- Finder ---
+# --- Finder -------------------------------------------------------------------
 # Show hidden files, extensions and path bar; no .DS_Store on network/USB
 defaults_changed=false
 set_default com.apple.finder AppleShowAllFiles -bool true
@@ -158,7 +174,8 @@ if "$defaults_changed"; then
 fi
 
 # --- Touch ID for sudo (not inside tmux, which still asks for the password) ---
-SUDO_LOCAL=/etc/pam.d/sudo_local # kept across macOS updates, unlike /etc/pam.d/sudo
+# Kept across macOS updates, unlike /etc/pam.d/sudo
+SUDO_LOCAL=/etc/pam.d/sudo_local
 if ! grep -qs '^auth.*pam_tid.so' "$SUDO_LOCAL"; then
   echo "Turning on Touch ID for sudo (asks for your Mac password)"
   echo "auth sufficient pam_tid.so" | sudo tee -a "$SUDO_LOCAL" >/dev/null
@@ -169,14 +186,16 @@ fi
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 section "Homebrew"
 
-# --- Install ---
-if ! command -v brew >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/brew ] && [ ! -x /usr/local/bin/brew ]; then
+# --- Install ------------------------------------------------------------------
+if ! command -v brew >/dev/null 2>&1 &&
+  [ ! -x /opt/homebrew/bin/brew ] && [ ! -x /usr/local/bin/brew ]; then
   echo "Installing Homebrew (asks for your Mac password)..."
   sudo -v # ask now, because NONINTERACTIVE can't
-  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL \
+    https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 fi
 
-# --- Configure: make brew available in this session ---
+# --- Configure: make brew available in this session ---------------------------
 if [ -x /opt/homebrew/bin/brew ]; then # Apple Silicon
   eval "$(/opt/homebrew/bin/brew shellenv)"
 elif [ -x /usr/local/bin/brew ]; then # Intel
@@ -189,21 +208,22 @@ fi
 # Only installs what's missing; doesn't upgrade the rest
 section "Packages"
 
-export HOMEBREW_NO_UPDATE_REPORT_NEW=1 # don't list every new package after an update
+# Don't list every new package after an update
+export HOMEBREW_NO_UPDATE_REPORT_NEW=1
 export HOMEBREW_NO_ENV_HINTS=1
 brew bundle --quiet --no-upgrade --file=- <<'EOF'
-# --- Dotfiles ---
+# --- Dotfiles -----------------------------------------------------------------
 brew "git" # newer than the one bundled with macOS
 brew "git-lfs"
 
-# --- Shell and terminal ---
+# --- Shell and terminal -------------------------------------------------------
 brew "fish"
 brew "tmux"
 brew "fzf"
 cask "ghostty"
 cask "font-iosevka" # Iosevka Term is used in ~/.config/ghostty/config
 
-# --- Neovim ---
+# --- Neovim -------------------------------------------------------------------
 brew "neovim"
 brew "ripgrep"         # fzf-lua's live_grep_native (<leader>fg)
 brew "tree-sitter-cli" # nvim-treesitter builds parsers with it
@@ -220,20 +240,20 @@ brew "bruno-cli"
 brew "node"
 npm "fixjson"
 
-# --- Go ---
+# --- Go -----------------------------------------------------------------------
 brew "go"
 brew "gopls"         # language server
 brew "delve"         # debugger for nvim-dap-go
 brew "golangci-lint" # linter that efm runs
 
-# 1Password
-cask "1password" unless File.exist?("/Applications/1Password.app") # holds the SSH keys
+# 1Password: holds the SSH keys
+cask "1password" unless File.exist?("/Applications/1Password.app")
 cask "1password-cli" # resolves Bruno secrets
 
-# --- Other tools ---
+# --- Other tools --------------------------------------------------------------
 brew "gh"         # config in ~/.config/gh
 brew "mycli"      # MySQL client; config in ~/.myclirc
-brew "typescript" # `tsc -p <mod folder>` type-checks the mods in ~/.config/claude/mods
+brew "typescript" # `tsc -p <mod>` type-checks ~/.config/claude/mods
 EOF
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
@@ -249,26 +269,29 @@ dot() {
   git --git-dir="$DOTFILES_DIR" --work-tree="$HOME" "$@"
 }
 
-# --- Install ---
+# --- Install ------------------------------------------------------------------
 # First run only; after that, sync with `dot pull` (alias in config.fish)
 if [ ! -d "$DOTFILES_DIR" ]; then
   echo "Installing the dotfiles..."
   download="$(mktemp -d)"
   # HTTPS works before the SSH keys are set up
-  git clone --separate-git-dir="$download/git" https://github.com/EstebanMartin/dotfiles.git "$download/files"
+  git clone --separate-git-dir="$download/git" \
+    https://github.com/EstebanMartin/dotfiles.git "$download/files"
   rm "$download/files/.git" # only points to the git dir
 
   # Copy into $HOME, moving the files it replaces to the backup folder
-  rsync -rl --checksum --backup --backup-dir="$DOTFILES_BACKUP" "$download/files/" "$HOME/"
+  rsync -rl --checksum --backup --backup-dir="$DOTFILES_BACKUP" \
+    "$download/files/" "$HOME/"
   if [ -d "$DOTFILES_BACKUP" ]; then
     todo "Check $DOTFILES_BACKUP: your previous config files were moved there"
   fi
 
-  mv "$download/git" "$DOTFILES_DIR" # last, so an interrupted install is retried
+  # Last, so an interrupted install is retried
+  mv "$download/git" "$DOTFILES_DIR"
 fi
 dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
 
-# --- Configure: hide the rest of $HOME from `dot status` ---
+# --- Configure: hide the rest of $HOME from `dot status` ----------------------
 dot config status.showUntrackedFiles no
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
@@ -277,7 +300,7 @@ dot config status.showUntrackedFiles no
 # Shell config itself lives in the dotfiles: ~/.config/fish/config.fish
 section "Fish shell"
 
-# --- Configure: set as default shell ---
+# --- Configure: set as default shell ------------------------------------------
 FISH_PATH="$(brew --prefix)/bin/fish"
 if ! grep -qx "$FISH_PATH" /etc/shells; then
   echo "Adding fish to /etc/shells (may ask for your Mac password)"
@@ -291,7 +314,7 @@ if [ "$LOGIN_SHELL" != "$FISH_PATH" ]; then
   todo "Open a new terminal window to start using fish"
 fi
 
-# --- Configure: no "Last login" message ---
+# --- Configure: no "Last login" message ---------------------------------------
 touch "$HOME/.hushlogin"
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
@@ -309,8 +332,10 @@ plist_buddy=/usr/libexec/PlistBuddy
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # Rebuild only when the source or nvim's path changes
-source_hash="$({ cat "$NVIM_APP_SRC"; echo "$NVIM_PATH"; } | shasum | cut -d' ' -f1)"
-built_hash="$("$plist_buddy" -c "Print :NvimAppHash" "$info_plist" 2>/dev/null || true)"
+source_hash="$({ cat "$NVIM_APP_SRC"; echo "$NVIM_PATH"; } |
+  shasum | cut -d' ' -f1)"
+built_hash="$("$plist_buddy" -c "Print :NvimAppHash" "$info_plist" \
+  2>/dev/null || true)"
 if [ "$built_hash" != "$source_hash" ]; then
   echo "Building $NVIM_APP..."
   mkdir -p "$HOME/Applications"
@@ -323,11 +348,13 @@ if [ "$built_hash" != "$source_hash" ]; then
     -c "Set :CFBundleDocumentTypes:0:CFBundleTypeRole Editor" \
     -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" \
     -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string public.text" \
-    -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:1 string public.data" "$info_plist"
+    -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:1 string public.data" \
+    "$info_plist"
 
   # Replace the default droplet icon with Neovim's logo
   nvim_logo="$(brew --prefix)/share/icons/hicolor/128x128/apps/nvim.png"
-  sips -s format icns -z 512 512 "$nvim_logo" --out "$resources/nvim.icns" >/dev/null
+  sips -s format icns -z 512 512 "$nvim_logo" \
+    --out "$resources/nvim.icns" >/dev/null
   "$plist_buddy" -c "Delete :CFBundleIconName" "$info_plist" 2>/dev/null || true
   "$plist_buddy" -c "Set :CFBundleIconFile nvim" "$info_plist"
   rm -f "$resources/Assets.car" "$resources/droplet.icns"
@@ -335,8 +362,10 @@ if [ "$built_hash" != "$source_hash" ]; then
   # After the steps above, so a failed build is retried on the next run
   "$plist_buddy" -c "Add :NvimAppHash string $source_hash" "$info_plist"
 
-  codesign --force --sign - "$NVIM_APP" 2>/dev/null # the edits above broke the signature
-  "$lsregister" -f "$NVIM_APP"                      # tell Finder about the app
+  # The edits above broke the signature
+  codesign --force --sign - "$NVIM_APP" 2>/dev/null
+  # Tell Finder about the app
+  "$lsregister" -f "$NVIM_APP"
   echo "Built $NVIM_APP"
 fi
 
@@ -347,7 +376,7 @@ section "Claude Code"
 
 CLAUDE="$HOME/.local/bin/claude"
 
-# --- Install: native installer (auto-updates in the background) ---
+# --- Install: native installer (auto-updates in the background) ---------------
 if [ ! -x "$CLAUDE" ]; then
   echo "Installing Claude Code..."
   /bin/bash -c "$(curl -fsSL https://claude.ai/install.sh)"
@@ -359,36 +388,42 @@ fi
 # Sign-ins that need the user; unfinished ones go to the final list
 section "Finishing up"
 
-# --- 1Password: first, because the sign-ins below may need passwords from it ---
+# --- 1Password: first, because the sign-ins below may need passwords from it --
 onepassword_cli_ready() {
   [ -n "$(op account list 2>/dev/null </dev/null || true)" ]
 }
 ssh_agent_ready() {
-  SSH_AUTH_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ssh-add -l >/dev/null 2>&1
+  containers="$HOME/Library/Group Containers"
+  socket="$containers/2BUA8C4S2C.com.1password/t/agent.sock"
+  SSH_AUTH_SOCK="$socket" ssh-add -l >/dev/null 2>&1
 }
 if ! { onepassword_cli_ready && ssh_agent_ready; } && interactive; then
-  echo "1Password: opening the app. Sign in, then in Settings > Developer turn on"
-  echo "    \"Integrate with 1Password CLI\" and \"Use the SSH agent\""
+  echo "1Password: opening the app. Sign in, then in Settings > Developer"
+  echo "    turn on \"Integrate with 1Password CLI\" and \"Use the SSH agent\""
   open -a 1Password || true
   pause
 fi
-onepassword_cli_ready || todo "In 1Password, turn on Settings > Developer > \"Integrate with 1Password CLI\""
-ssh_agent_ready || todo "In 1Password, unlock the app and turn on Settings > Developer > \"Use the SSH agent\" (needed for \`dot push\`)"
+turn_on="In 1Password, turn on Settings > Developer >"
+onepassword_cli_ready ||
+  todo "$turn_on \"Integrate with 1Password CLI\""
+ssh_agent_ready ||
+  todo "$turn_on \"Use the SSH agent\", and unlock the app (for \`dot push\`)"
 
-# --- GitHub CLI ---
+# --- GitHub CLI ---------------------------------------------------------------
 github_signed_in() {
   gh auth token >/dev/null 2>&1
 }
 if ! github_signed_in; then
   if interactive; then
-    echo "GitHub: signing in through your browser (the one-time code is copied for you)"
+    echo "GitHub: signing in through your browser (the code is copied for you)"
     # Skip the SSH key prompt: the keys come from 1Password
-    gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --clipboard </dev/tty || true
+    gh auth login --hostname github.com --git-protocol ssh \
+      --skip-ssh-key --web --clipboard </dev/tty || true
   fi
   github_signed_in || todo "Run \`gh auth login\` to sign in to GitHub"
 fi
 
-# --- Claude Code ---
+# --- Claude Code --------------------------------------------------------------
 claude_signed_in() {
   "$CLAUDE" auth status >/dev/null 2>&1 </dev/null
 }
@@ -400,11 +435,17 @@ if ! claude_signed_in; then
   claude_signed_in || todo "Run \`claude\` to sign in to Claude Code"
 fi
 
-# --- Log out: last, since it closes everything ---
+# --- Log out: last, since it closes everything --------------------------------
 if "$logout_needed" && interactive; then
-  printf 'Some settings only apply after logging out. Log out now? Save your work first. [y/N] '
+  printf 'Some settings only apply after logging out. Save your work first.\n'
+  printf 'Log out now? [y/N] '
   read -r answer </dev/tty || answer=""
   case "$answer" in
-    [yY]*) if osascript -e 'tell application "System Events" to log out' >/dev/null; then logout_needed=false; fi ;;
+    [yY]*)
+      if osascript -e 'tell application "System Events" to log out' >/dev/null
+      then
+        logout_needed=false
+      fi
+      ;;
   esac
 fi
