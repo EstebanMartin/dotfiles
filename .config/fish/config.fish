@@ -122,4 +122,3 @@ end
 # =============================================================================
 
 alias dot='git --git-dir=$HOME/.dotfiles/ --work-tree=$HOME'
-alias ffg='fg (jobs | awk -F\'\t\' \'{print $2 "\t" $4}\' | fzf --height=~10 --accept-nth 1)'
