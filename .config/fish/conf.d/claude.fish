@@ -1,7 +1,6 @@
-# Claude Code mods kept in the dotfiles: every `claude` started from this shell loads them.
-# Each mod is a folder in ~/.config/claude/mods holding .claude-plugin/plugin.json; the variable
-# takes one path per mod, joined with ":".
-set -l mods (path dirname (path dirname $HOME/.config/claude/mods/*/.claude-plugin/plugin.json))
-if set -q mods[1]
-    set -gx CLAUDE_CODE_PLUGIN_DIRS (string join : $mods)
+# Makes every `claude` started from this shell load the mods kept in the dotfiles
+set -l manifest_dirs ~/.config/claude/mods/*/.claude-plugin
+if set -q manifest_dirs[1]
+    # --path joins the list with ":", the format Claude Code expects
+    set -gx --path CLAUDE_CODE_PLUGIN_DIRS (path dirname $manifest_dirs)
 end
