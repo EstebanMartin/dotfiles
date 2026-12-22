@@ -1,25 +1,24 @@
-# -- Font --
-font-family = "Iosevka Term"
+# --- Font ---
+font-family = Iosevka Term
+font-size = 18
+# One step heavier than usual: Regular and Bold look too thin
 font-style = Medium
 font-style-italic = Medium Italic
 font-style-bold = Heavy
 font-style-bold-italic = Heavy Italic
-font-size = 18
-font-thicken = false
-adjust-cell-height = 10%
-font-feature = calt
-font-feature = liga
+# Letter shapes similar to JetBrains Mono
 font-feature = ss14
-
-# -- Appearance --
-title = " "
+adjust-cell-height = 10%
 adjust-cursor-thickness = 4
-macos-titlebar-style = transparent
+
+# --- Appearance ---
+# Follows the system's light or dark mode
+theme = light:Rose Pine Dawn,dark:Rose Pine
+# A blank title and no folder icon keep the title bar empty
+title = " "
 macos-titlebar-proxy-icon = hidden
 
-theme = dark:Rose Pine,light:Rose Pine Dawn
-# theme = dark:Catppuccin Mocha,light:Catppuccin Latte
-
-# -- Behavior --
+# --- Behavior ---
 copy-on-select = clipboard
+# The left Option key still types accents and symbols
 macos-option-as-alt = right
