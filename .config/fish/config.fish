@@ -11,18 +11,12 @@ set -gx XDG_CACHE_HOME "$HOME/.cache"
 # =============================================================================
 # Homebrew
 # =============================================================================
-# first, so the `type -q` checks below can see Homebrew-installed tools even in
-# non-login shells that didn't get /opt/homebrew/bin from path_helper
-if test -x /opt/homebrew/bin/brew
-    set -gx HOMEBREW_PREFIX /opt/homebrew
-    set -gx HOMEBREW_CELLAR /opt/homebrew/Cellar
-    set -gx HOMEBREW_REPOSITORY /opt/homebrew
-    fish_add_path -g /opt/homebrew/bin /opt/homebrew/sbin
-    if test -d "$HOMEBREW_PREFIX/share/fish/completions"
-        set -gp fish_complete_path "$HOMEBREW_PREFIX/share/fish/completions"
-    end
-    if test -d "$HOMEBREW_PREFIX/share/fish/vendor_completions.d"
-        set -gp fish_complete_path "$HOMEBREW_PREFIX/share/fish/vendor_completions.d"
+# Goes first: the `type -q` checks below need Homebrew's tools in PATH
+# Prefixes: Apple Silicon, Intel Mac, Linux
+for prefix in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew
+    if test -x $prefix/bin/brew
+        $prefix/bin/brew shellenv fish | source
+        break
     end
 end
 
