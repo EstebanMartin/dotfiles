@@ -64,9 +64,9 @@ set_default() {
   fi
 }
 
-# =============================================================================
-# macOS
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ macOS                                                                      ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 section "macOS settings"
 
 # --- Dock: auto-hide, on the left, no delay/animation ---
@@ -90,7 +90,8 @@ if "$defaults_changed"; then
   logout_needed=true
 fi
 
-# --- Keyboard: fast key repeat, no accent popup, no autocorrect, smart quotes or smart dashes ---
+# --- Keyboard ---
+# Fast key repeat, no accent popup, no autocorrect, smart quotes or smart dashes
 defaults_changed=false
 set_default NSGlobalDomain ApplePressAndHoldEnabled -bool false
 set_default NSGlobalDomain KeyRepeat -int 2
@@ -143,7 +144,8 @@ set_default com.apple.AppleMultitouchTrackpad Clicking -bool true               
 set_default com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true # Magic Trackpad
 if "$defaults_changed"; then logout_needed=true; fi
 
-# --- Finder: show hidden files, extensions and path bar; no .DS_Store on network/USB ---
+# --- Finder ---
+# Show hidden files, extensions and path bar; no .DS_Store on network/USB
 defaults_changed=false
 set_default com.apple.finder AppleShowAllFiles -bool true
 set_default NSGlobalDomain AppleShowAllExtensions -bool true
@@ -162,9 +164,9 @@ if ! grep -qs '^auth.*pam_tid.so' "$SUDO_LOCAL"; then
   echo "auth sufficient pam_tid.so" | sudo tee -a "$SUDO_LOCAL" >/dev/null
 fi
 
-# =============================================================================
-# Homebrew
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Homebrew                                                                   ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 section "Homebrew"
 
 # --- Install ---
@@ -181,26 +183,27 @@ elif [ -x /usr/local/bin/brew ]; then # Intel
   eval "$(/usr/local/bin/brew shellenv)"
 fi
 
-# =============================================================================
-# Packages (only installs what's missing; doesn't upgrade the rest)
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Packages                                                                   ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+# Only installs what's missing; doesn't upgrade the rest
 section "Packages"
 
 export HOMEBREW_NO_UPDATE_REPORT_NEW=1 # don't list every new package after an update
 export HOMEBREW_NO_ENV_HINTS=1
 brew bundle --quiet --no-upgrade --file=- <<'EOF'
-# Dotfiles
+# --- Dotfiles ---
 brew "git" # newer than the one bundled with macOS
 brew "git-lfs"
 
-# Shell and terminal
+# --- Shell and terminal ---
 brew "fish"
 brew "tmux"
 brew "fzf"
 cask "ghostty"
 cask "font-iosevka" # Iosevka Term is used in ~/.config/ghostty/config
 
-# Neovim
+# --- Neovim ---
 brew "neovim"
 brew "ripgrep"         # fzf-lua's live_grep_native (<leader>fg)
 brew "tree-sitter-cli" # nvim-treesitter builds parsers with it
@@ -217,7 +220,7 @@ brew "bruno-cli"
 brew "node"
 npm "fixjson"
 
-# Go
+# --- Go ---
 brew "go"
 brew "gopls"         # language server
 brew "delve"         # debugger for nvim-dap-go
@@ -227,15 +230,16 @@ brew "golangci-lint" # linter that efm runs
 cask "1password" unless File.exist?("/Applications/1Password.app") # holds the SSH keys
 cask "1password-cli" # resolves Bruno secrets
 
-# Other tools
+# --- Other tools ---
 brew "gh"         # config in ~/.config/gh
 brew "mycli"      # MySQL client; config in ~/.myclirc
 brew "typescript" # `tsc -p <mod folder>` type-checks the mods in ~/.config/claude/mods
 EOF
 
-# =============================================================================
-# Dotfiles (git dir in ~/.dotfiles, with $HOME as the work tree)
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Dotfiles                                                                   ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+# Git dir in ~/.dotfiles, with $HOME as the work tree
 section "Dotfiles"
 
 DOTFILES_DIR="$HOME/.dotfiles"
@@ -245,7 +249,8 @@ dot() {
   git --git-dir="$DOTFILES_DIR" --work-tree="$HOME" "$@"
 }
 
-# --- Install: first run only; after that, sync with `dot pull` (alias in config.fish) ---
+# --- Install ---
+# First run only; after that, sync with `dot pull` (alias in config.fish)
 if [ ! -d "$DOTFILES_DIR" ]; then
   echo "Installing the dotfiles..."
   download="$(mktemp -d)"
@@ -266,9 +271,10 @@ dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
 # --- Configure: hide the rest of $HOME from `dot status` ---
 dot config status.showUntrackedFiles no
 
-# =============================================================================
-# Fish (shell config itself lives in the dotfiles: ~/.config/fish/config.fish)
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Fish                                                                       ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+# Shell config itself lives in the dotfiles: ~/.config/fish/config.fish
 section "Fish shell"
 
 # --- Configure: set as default shell ---
@@ -288,9 +294,10 @@ fi
 # --- Configure: no "Last login" message ---
 touch "$HOME/.hushlogin"
 
-# =============================================================================
-# Nvim.app (opens files from Finder in nvim inside Ghostty)
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Nvim.app                                                                   ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+# Opens files from Finder in nvim inside Ghostty
 section "Nvim.app"
 
 NVIM_APP="$HOME/Applications/Nvim.app"
@@ -333,9 +340,9 @@ if [ "$built_hash" != "$source_hash" ]; then
   echo "Built $NVIM_APP"
 fi
 
-# =============================================================================
-# Claude Code
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Claude Code                                                                ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 section "Claude Code"
 
 CLAUDE="$HOME/.local/bin/claude"
@@ -346,9 +353,10 @@ if [ ! -x "$CLAUDE" ]; then
   /bin/bash -c "$(curl -fsSL https://claude.ai/install.sh)"
 fi
 
-# =============================================================================
-# Finishing up (sign-ins that need the user; unfinished ones go to the final list)
-# =============================================================================
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Finishing up                                                               ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+# Sign-ins that need the user; unfinished ones go to the final list
 section "Finishing up"
 
 # --- 1Password: first, because the sign-ins below may need passwords from it ---

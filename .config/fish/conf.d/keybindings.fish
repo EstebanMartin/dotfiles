@@ -1,13 +1,17 @@
 status is-interactive; or return
 
-# --- Vi mode ---
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Vi mode                                                                    ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 set -g fish_key_bindings fish_vi_key_bindings
 set -g fish_cursor_default block
 set -g fish_cursor_insert line
 set -g fish_cursor_replace_one underscore
 set -g fish_cursor_visual block
 
-# --- FZF widgets ---
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ FZF widgets                                                                ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 function fzf_complete_directory -d 'Complete the path under the cursor with one of its folders'
     set -l typed_path (commandline -t | string unescape)
     set -l parent (string replace -r '[^/]*$' '' -- $typed_path)
@@ -68,7 +72,9 @@ function fzf_switch_branch_or_worktree -d 'Pick a branch, or a worktree in proje
     end
 end
 
-# --- Key bindings ---
+# ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+# ┃ Key bindings                                                               ┃
+# ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 for mode in default insert
     # Accepts the selected completion if the menu is open, the grey suggestion otherwise
     bind -M $mode ctrl-y 'if commandline --paging-mode; commandline -f cancel; else; commandline -f accept-autosuggestion; end'

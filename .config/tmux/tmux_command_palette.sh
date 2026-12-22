@@ -8,7 +8,7 @@ fi
 
 # Label, then its tmux command, written as at the prefix-: prompt
 entries=(
-    # Sessions
+    # --- Sessions ---
     # "send-keys -K" presses the real shortcut, so its picker lives only in tmux.conf
     "Select Session"         'send-keys -K C-b s'
     # Created detached (-d) because this script has no terminal to attach it to
@@ -19,14 +19,14 @@ entries=(
     "Kill Current Session"   'confirm-before -p "Kill this session? (y/n)" { kill-session }'
     "Kill Server"            'confirm-before -p "Kill all sessions? (y/n)" { kill-server }'
 
-    # Windows
+    # --- Windows ---
     "New Window"             'new-window -c "#{pane_current_path}"'
     "Select Window"          'send-keys -K C-b w'
     "Rename Window"          'command-prompt -I "#W" { rename-window "%%" }'
     "Kill Current Window"    'kill-window'
     "Kill Other Windows"     'confirm-before -p "Kill other windows? (y/n)" { kill-window -a }'
 
-    # Panes
+    # --- Panes ---
     "Split Horizontal"       'split-window -v -c "#{pane_current_path}"'
     "Split Vertical"         'split-window -h -c "#{pane_current_path}"'
     "Select Pane"            'display-panes'
@@ -37,7 +37,7 @@ entries=(
     "Kill Current Pane"      'kill-pane'
     "Kill Other Panes"       'confirm-before -p "Kill other panes? (y/n)" { kill-pane -a }'
 
-    # Other
+    # --- Other ---
     "Enter Copy Mode"        'copy-mode'
     "Reload Config"          'source-file ~/.config/tmux/tmux.conf ; display-message "Tmux config reloaded"'
 )
