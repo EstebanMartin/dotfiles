@@ -28,13 +28,15 @@ end
 if type -q nvim
     set -q EDITOR; or set -gx EDITOR nvim
     set -q VISUAL; or set -gx VISUAL nvim
+    set -gx MANPAGER 'nvim +Man!'
 end
 
 # --- 1Password SSH agent ---
+# Skipped over SSH, to keep a forwarded agent
 set -l macos_socket "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
 set -l linux_socket "$HOME/.1password/agent.sock"
 for socket in $macos_socket $linux_socket
-    if test -S "$socket"
+    if test -S "$socket"; and not set -q SSH_CONNECTION
         set -gx SSH_AUTH_SOCK "$socket"
         break
     end
@@ -67,9 +69,12 @@ end
 
 if type -q fzf
     fzf --fish | source
+    # Makes ctrl-t respect .gitignore
+    type -q rg; and set -gx FZF_CTRL_T_COMMAND 'rg --files --hidden --glob "!.git"'
 end
 
-abbr -a cdr 'cd (git rev-parse --show-toplevel)'
+# A plain `cd (git ...)` would go home outside a repo
+abbr -a cdr 'set -l root (git rev-parse --show-toplevel); and cd $root'
 if type -q brew
     abbr -a bup 'brew update; brew upgrade; brew cleanup'
 end
