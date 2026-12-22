@@ -85,6 +85,8 @@ function __prompt_git_operation -a git_dir
         set operation MERGING
     else if test -f $git_dir/CHERRY_PICK_HEAD
         set operation CHERRY-PICK
+    else if test -f $git_dir/REVERT_HEAD
+        set operation REVERTING
     else if test -f $git_dir/BISECT_LOG
         set operation BISECTING
     end
@@ -163,7 +165,7 @@ function __prompt_duration_footer --on-event fish_postexec
 
     # For interactive programs it would only measure how long they stayed open
     set -l program (string trim -- $argv[1] | string split -f1 ' ')
-    contains -- $program nvim vim vi less more man ssh mosh top htop btop tmux; and return
+    contains -- $program nvim vim vi less more man ssh mosh top htop btop tmux claude fzf fg ffg; and return
 
     set -l seconds (math --scale=0 $CMD_DURATION / 1000)
     set -l duration {$seconds}s
