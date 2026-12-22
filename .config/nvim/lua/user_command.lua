@@ -1,225 +1,105 @@
--- =================================================================
--- CopyPath: copy git-relative file path, with optional line range
--- =================================================================
-vim.api.nvim_create_user_command("CopyPath",
-    function(opts)
-        -- full path of the file currently open
-        local file = vim.api.nvim_buf_get_name(0)
-        if file == "" then
-            vim.notify("Buffer has no file", vim.log.levels.WARN)
-            return
-        end
-
-        -- find the top of the git repo so we can make the path relative to it
-        -- (e.g. "lib/foo.go" instead of "/Users/me/code/project/lib/foo.go")
-        local root = vim.fs.root(0, ".git")
-        local rel_path = root and file:sub(#root + 2) or file
-
-        -- if a range was selected (e.g. in visual mode), append the line
-        -- numbers to the path, like "lib/foo.go:10" or "lib/foo.go:10-15"
-        -- ("-" rather than ":", which lua/autocmd.lua would read as a column)
-        if opts.range > 0 then
-            rel_path = rel_path .. ":" .. opts.line1
-            if opts.line1 ~= opts.line2 then
-                rel_path = rel_path .. "-" .. opts.line2
-            end
-        end
-
-        -- put the final path on the system clipboard
-        vim.fn.setreg("+", rel_path)
-        vim.notify("Copied: " .. rel_path)
-    end,
-    {
-        desc = "Copy git-relative file path, with optional line range",
-        range = true,
-    })
-
--- =================================================================
--- Format: format buffer via formatprg, fallback to LSP
--- =================================================================
-vim.api.nvim_create_user_command("Format", function()
-    local buf = vim.api.nvim_get_current_buf()
-
-    -- if a shell formatter is configured (like stylua, fixjson, etc.),
-    -- use it via "gq" instead of asking the LSP server to format
-    if vim.bo[buf].formatprg ~= "" then
-        local view = vim.fn.winsaveview()        -- remember cursor/scroll position
-        vim.cmd.normal({ "gggqG", bang = true }) -- format the whole buffer
-        vim.fn.winrestview(view)                 -- restore cursor/scroll position
-        return
-    end
-
-    -- otherwise, fall back to asking the attached LSP server to format
-    local clients = vim.lsp.get_clients({
-        bufnr = buf,
-        method = "textDocument/formatting",
-    })
-    if #clients > 0 then
-        vim.lsp.buf.format({ async = false, bufnr = buf })
-    end
-end, {
-    desc = "Format buffer via formatprg, fallback to LSP",
-})
-
--- ====================================================================
--- GitURL: copy remote URL, optionally specifying a branch
--- ====================================================================
-
--- builds the "#L10-L15" style suffix that highlights specific lines
--- on the web (each git host uses a slightly different format)
----@param url string
----@param l1 integer start line
----@param l2 integer end line
----@return string anchor
-local function url_anchor(url, l1, l2)
-    if url:match("gitlab%.com") then
-        return "#L" .. l1 .. "-" .. l2
-    elseif url:match("bitbucket%.org") then
-        return "#lines-" .. l1 .. ":" .. l2
-    end
-    return l1 == l2 and "#L" .. l1 or "#L" .. l1 .. "-L" .. l2
-end
-
--- small helper that runs a git command and returns its output as a
--- list of lines (or an empty list if the command failed)
--- runs in the current file's directory, not Neovim's cwd, so it queries
--- the repo the file belongs to even after a :cd elsewhere
----@param ... string git subcommand and arguments
----@return string[] lines
-local function git_lines(...)
-    local dir = vim.fn.expand("%:p:h")
-    local cwd = vim.fn.isdirectory(dir) == 1 and dir or nil
-    local result = vim.system({ "git", ... }, { cwd = cwd, text = true }):wait()
-    if result.code ~= 0 then return {} end
-    return vim.split(result.stdout, "\n", { trimempty = true })
-end
-
-vim.api.nvim_create_user_command("GitURL", function(opts)
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ :CopyPath                                                                 ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.api.nvim_create_user_command("CopyPath", function(opts)
+    -- `:CopyPath` -> lib/foo.go, `:10,15CopyPath` -> lib/foo.go:10-15
     local file = vim.api.nvim_buf_get_name(0)
-    if file == "" then
+    local is_unnamed_buffer = file == ""
+    if is_unnamed_buffer then
         vim.notify("Buffer has no file", vim.log.levels.WARN)
         return
     end
 
-    -- prefer "upstream" remote (common in forks), fall back to "origin"
-    local remote = git_lines("remote", "get-url", "upstream")[1]
-        or git_lines("remote", "get-url", "origin")[1]
-    if not remote then
-        vim.notify("No git remote found", vim.log.levels.WARN)
-        return
+    -- relative to the repo: same on every machine, no home dir leaked
+    local repo_root = vim.fs.root(0, ".git")
+    local path = repo_root and vim.fs.relpath(repo_root, file) or file
+
+    local has_range = opts.range > 0
+    local spans_many_lines = opts.line2 ~= opts.line1
+    if has_range then
+        path = path .. ":" .. opts.line1
+        -- "-" rather than ":", which would read as a column
+        if spans_many_lines then path = path .. "-" .. opts.line2 end
     end
 
-    -- find the top of the repo so we can build a path relative to it
-    local git_root = vim.fs.root(0, ".git")
-    if not git_root then
-        vim.notify("Not in a git repository", vim.log.levels.WARN)
-        return
-    end
+    vim.fn.setreg("+", path) -- the system clipboard
+    vim.notify("Copied: " .. path) -- a silent copy looks like a failed one
+end, { range = true, desc = "Copy git-relative path, with optional lines" })
 
-    -- use the branch typed by the user, or default to the repo's
-    -- main branch (whatever "origin/HEAD" points to)
-    local branch = opts.args ~= "" and opts.args
-        or (git_lines("rev-parse", "--abbrev-ref", "origin/HEAD")[1] or "origin/main")
-        :gsub("^origin/", "")
-
-    -- convert the git remote (which may be an SSH-style URL) into a
-    -- normal https:// URL that works in a browser
-    local url = remote
-        :gsub("^git@([^:]+):", "https://%1/")
-        :gsub("%.git$", "")
-
-    -- gitlab uses "/-/blob/" instead of "/blob/" in its file URLs
-    local blob = url:match("gitlab%.com") and "/-/blob/" or "/blob/"
-
-    -- if a range was selected, add a line-highlight anchor to the URL
-    local anchor = opts.range > 0 and url_anchor(url, opts.line1, opts.line2) or ""
-
-    local full_url = url .. blob .. branch .. "/" .. file:sub(#git_root + 2) .. anchor
-
-    vim.fn.setreg("+", full_url)
-    vim.notify("Copied: " .. full_url)
-end, {
-    desc = "Copy remote URL, optionally specifying a branch",
-    nargs = "?",
-    range = true,
-    -- suggests branch names when typing ":GitURL <Tab>"
-    complete = function(arglead)
-        local branches = git_lines(
-            "for-each-ref", "--format=%(refname:short)", "refs/heads/"
-        )
-        local current = git_lines("rev-parse", "--abbrev-ref", "HEAD")[1]
-
-        -- if the user already typed something, only show matching branches
-        if arglead ~= "" then
-            local matches = {}
-            for _, b in ipairs(branches) do
-                if vim.startswith(b, arglead) then
-                    table.insert(matches, b)
-                end
-            end
-            return matches
-        end
-
-        -- otherwise, show the current branch first, then the rest
-        local ordered = { current }
-        for _, b in ipairs(branches) do
-            if b ~= current then
-                table.insert(ordered, b)
-            end
-        end
-        return ordered
-    end,
-})
-
--- =================================================================
--- PackDelete: delete inactive plugins managed by vim.pack
--- =================================================================
-
--- returns the names of every installed plugin that isn't currently
--- active (loaded), optionally filtered to names starting with "arglead"
----@param arglead string?
----@return string[] names
-local function inactive_plugins(arglead)
-    local names = {}
-    for _, p in ipairs(vim.pack.get()) do
-        local name = not p.active and p.spec and p.spec.name
-        if name and (not arglead or vim.startswith(name, arglead)) then
-            table.insert(names, name)
-        end
-    end
-    return names
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ :GitURL [branch]                                                          ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+local function git(...)
+    local file_dir = vim.fn.expand("%:p:h") -- the file's repo, not the cwd's
+    local lines = vim.fn.systemlist({ "git", "-C", file_dir, ... })
+    local worked = vim.v.shell_error == 0
+    return worked and lines or {} -- {} so callers can use [1]
 end
 
-vim.api.nvim_create_user_command("PackDelete", function(opts)
-    if opts.bang then
-        -- "PackDelete!" removes every inactive plugin at once
-        vim.pack.del(inactive_plugins())
-    elseif #opts.fargs > 0 then
-        -- "PackDelete name1 name2" removes only the given plugins
-        vim.pack.del(opts.fargs)
-    else
-        vim.notify(
-            "Usage: PackDelete <name>... or PackDelete!",
-            vim.log.levels.WARN
-        )
+-- GitHub #L1-L2, GitLab #L1-2, Bitbucket #lines-1:2 (only GitHub tested)
+local function anchor(web_url, first, last)
+    local is_bitbucket = web_url:find("bitbucket.org", 1, true)
+    local is_gitlab = web_url:find("gitlab.com", 1, true)
+    if is_bitbucket then return ("#lines-%d:%d"):format(first, last) end
+    if first == last then return "#L" .. first end
+    local range_format = is_gitlab and "#L%d-%d" or "#L%d-L%d"
+    return range_format:format(first, last)
+end
+
+vim.api.nvim_create_user_command("GitURL", function(opts)
+    -- Copies the web URL of the file or range: a permalink to HEAD when it
+    -- is pushed, else the default branch; a branch argument forces that branch
+    local file = vim.api.nvim_buf_get_name(0)
+    local repo_root = vim.fs.root(0, ".git")
+    -- in a fork, origin is yours; upstream is what others open
+    local remote_url = git("remote", "get-url", "upstream")[1]
+        or git("remote", "get-url", "origin")[1]
+    local is_unnamed_buffer = file == ""
+    if is_unnamed_buffer or not repo_root or not remote_url then
+        vim.notify("Need a file in a git repo with a remote",
+            vim.log.levels.WARN)
+        return
     end
+
+    local ref = opts.args
+    local wants_branch = ref ~= ""
+    local is_pushed = #git("branch", "-r", "--contains", "HEAD") > 0
+    -- a commit never moves, a branch does; but an unpushed commit is a 404
+    local wants_permalink = is_pushed and not wants_branch
+    if wants_permalink then
+        ref = git("rev-parse", "HEAD")[1] or "HEAD"
+    elseif not wants_branch then
+        -- the remote's default branch, not an assumed "main"
+        local origin_head = git("rev-parse", "--abbrev-ref", "origin/HEAD")[1]
+        ref = (origin_head or "origin/main"):gsub("^origin/", "")
+    end
+
+    -- git@host:org/repo.git isn't browsable, https is
+    local web_url = remote_url:gsub("^git@([^:]+):", "https://%1/")
+    web_url = web_url:gsub("%.git$", "")
+    local is_gitlab = web_url:find("gitlab.com", 1, true)
+    local blob_path = is_gitlab and "/-/blob/" or "/blob/"
+
+    local has_range = opts.range > 0
+    local line_anchor = has_range and anchor(web_url, opts.line1, opts.line2)
+        or ""
+    local path_in_repo = vim.fs.relpath(repo_root, file)
+    local link = web_url .. blob_path .. ref .. "/" .. path_in_repo
+        .. line_anchor
+
+    vim.fn.setreg("+", link)
+    vim.notify("Copied: " .. link)
 end, {
-    desc = "Delete inactive plugins; ! deletes all at once",
-    nargs = "*",
-    bang = true,
-    -- suggests inactive plugin names when typing ":PackDelete <Tab>"
-    complete = function(arglead)
-        local names = inactive_plugins(arglead)
-        table.sort(names)
-        return names
+    desc = "Copy remote URL (permalink when pushed)",
+    nargs = "?",
+    range = true,
+    -- local branch names
+    complete = function(typed)
+        local branches = git(
+            "for-each-ref", "--format=%(refname:short)", "refs/heads/"
+        )
+        return vim.tbl_filter(function(branch)
+            return vim.startswith(branch, typed)
+        end, branches)
     end,
 })
-
--- =================================================================
--- PackUpdate: update all plugins managed by vim.pack
--- =================================================================
-vim.api.nvim_create_user_command(
-    "PackUpdate",
-    function() vim.pack.update() end,
-    { desc = "Update plugins" }
-)

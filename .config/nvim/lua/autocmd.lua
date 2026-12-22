@@ -1,111 +1,185 @@
--- =============================================================================
--- Workaround: OSC 11 background color detection inside tmux
--- =============================================================================
--- Tmux intercepts OSC 11 queries, causing Neovim to miss terminal bg changes.
--- Sending the DCS passthrough sequence on FocusGained forces tmux to re-query
--- and cache the actual background color from the outer terminal, allowing
--- Neovim to detect light/dark mode changes.
--- Ref: https://github.com/neovim/neovim/issues/17070#issuecomment-1086775760
-vim.api.nvim_create_autocmd("FocusGained", {
-    callback = function()
-        if vim.env.TMUX then
-            vim.uv.fs_write(
-                2,                 -- fd 2 = stderr, points directly to terminal (bypasses nvim buffering)
-                "\27Ptmux;"        -- DCS start + tmux passthrough prefix
-                .. "\27\27]11;?\7" -- double-escaped OSC 11 query (tmux strips one \27); \7 = BEL terminator
-                .. "\27\\",        -- DCS terminator (String Terminator)
-                -1,                -- write at current position (no offset)
-                function() end     -- no-op callback (required by libuv API)
-            )
-        end
-    end,
-})
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Startup time                                                              ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+-- required first in init.lua: the clock must start before anything loads
+local start = vim.uv.hrtime()
 
--- =============================================================================
--- Workaround: terminal progress bar for tasks with no known percentage
--- =============================================================================
--- Neovim's default handler (group nvim.progress, registered before this file
--- loads) always sends OSC 9;4 state 1 "normal" with the percentage, which
--- defaults to 0 for tasks that don't report one (go test, bru), so the
--- terminal draws an empty bar. Replace it: state 3 "indeterminate" (a pulsing
--- bar) when there's no percentage, the real percentage otherwise, 0 to remove.
--- Inside tmux, which drops OSC 9;4, the sequence is wrapped in the same DCS
--- passthrough as the OSC 11 workaround above (needs allow-passthrough on).
-vim.api.nvim_create_autocmd("Progress", {
-    group = vim.api.nvim_create_augroup("nvim.progress", { clear = true }),
-    desc = "Terminal progress bar, pulsing when the percentage is unknown",
-    callback = function(ev)
-        local percent = ev.data.percent or 0
-        local state = ev.data.status ~= "running" and "0;0"
-            or percent > 0 and ("1;" .. percent)
-            or "3;0"
-        local osc = "\27]9;4;" .. state .. "\27\\"
-        if vim.env.TMUX then
-            -- tmux strips one \27 from each doubled pair before forwarding
-            osc = "\27Ptmux;" .. osc:gsub("\27", "\27\27") .. "\27\\"
-        end
-        vim.api.nvim_ui_send(osc)
-    end,
-})
-
--- =================================================================
--- Startup Time Notification
--- =================================================================
--- vim.g.config_start is set at the top of init.lua, so this covers the
--- whole config, not just what loads after this file
-local _start = vim.g.config_start or vim.uv.hrtime()
 vim.api.nvim_create_autocmd("UIEnter", {
+    -- after init.lua, plugin/ and the first redraw; vim.schedule work is not
+    -- counted
+    desc = "Show the startup time",
     once = true,
     callback = function()
-        local ms = (vim.uv.hrtime() - _start) / 1e6
-        local msg = ("Config loaded in %.0f ms"):format(ms)
-        vim.notify(msg, vim.log.levels.INFO)
+        local elapsed_ms = (vim.uv.hrtime() - start) / 1e6
+        vim.notify(("Startup: %.0f ms"):format(elapsed_ms))
     end,
 })
 
--- =================================================================
--- Highlight selection on yank
--- =================================================================
-vim.api.nvim_create_autocmd("TextYankPost", {
-    group = vim.api.nvim_create_augroup(
-        "highlight_yank", { clear = true }
-    ),
-    desc = "highlight selection on yank",
-    callback = function()
-        vim.hl.on_yank({ timeout = 300, visual = true })
-    end,
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Yank highlight                                                            ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
+    desc = "Briefly highlight yanked and pasted text",
+    callback = function() vim.hl.hl_op() end,
 })
 
--- ===========================================================================
--- Open file line and column numbers natively
--- ===========================================================================
-vim.api.nvim_create_autocmd('BufReadCmd', {
-    group = vim.api.nvim_create_augroup('OpenFileLine', { clear = true }),
-    pattern = { '*:[0-9]*', '*#L[0-9]*' },
-    nested = true,
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Terminals: start in insert mode                                           ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter" }, {
+    desc = "Enter insert mode in terminals that run a process",
     callback = function(ev)
-        local path, lnum, col = ev.file:match('^(.-):(%d+):(%d+)$')
-        if not path then
-            path, lnum = ev.file:match('^(.-):(%d+)$')
+        local is_terminal = vim.bo[ev.buf].buftype == "terminal"
+        -- nvim_open_term output (failed tests) has no job: stay in normal
+        -- mode there, so you can scroll and copy
+        local runs_a_process = vim.b[ev.buf].terminal_job_pid ~= nil
+        if is_terminal and runs_a_process then
+            vim.cmd.startinsert()
         end
-        if not path then
-            path, lnum = ev.file:match('^(.-)#L(%d+)')
+    end,
+})
+
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ :grep: quiet, and show the results                                        ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+-- plain :grep echoes the rg command and its output in a pager
+vim.cmd([[cnoreabbrev <expr> grep
+    \ getcmdtype() == ':' && getcmdline() ==# 'grep' ? 'silent grep' : 'grep']])
+vim.api.nvim_create_autocmd("QuickFixCmdPost", {
+    pattern = "grep",
+    desc = "Open the quickfix window after :grep, warn when it was cut",
+    callback = function()
+        vim.cmd.cwindow()
+        -- opt.lua keeps only the first grep_limit matches
+        local was_cut = vim.fn.getqflist({ size = 1 }).size >= vim.g.grep_limit
+        if was_cut then
+            vim.notify(("Only the first %d matches: narrow the pattern")
+                :format(vim.g.grep_limit), vim.log.levels.WARN)
         end
+    end,
+})
 
-        -- Validate path exists on disk
-        local stat = path and vim.uv.fs_stat(path)
-        if not (stat and stat.type == 'file' and lnum) then
-            return
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ Cmdline autocompletion                                                    ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+-- suggestions appear while typing, not only on <Tab> (see wildmode in opt.lua)
+vim.api.nvim_create_autocmd("CmdlineChanged", {
+    pattern = { ":", "/", "?" },
+    desc = "Cmdline autocompletion",
+    callback = function()
+        -- a grep pattern is text, not a file name: completing it only lags
+        local is_grep = vim.fn.getcmdline():match("^%s*%a* *grep ") ~= nil
+        if is_grep then return end
+        vim.fn.wildtrigger()
+    end,
+})
+
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ LSP completion: the client's own, triggered by every letter you type      ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.api.nvim_create_autocmd("LspAttach", {
+    desc = "Enable LSP completion on every identifier character",
+    callback = function(ev)
+        local client = assert(vim.lsp.get_client_by_id(ev.data.client_id))
+        local provider = client.server_capabilities.completionProvider
+        if not provider then return end
+        -- autotrigger only fires on these (gopls: "."): add the identifier
+        -- characters so every keystroke asks the server again and the menu
+        -- stays fresh. Not the space: a list fetched there goes stale
+        local triggers = provider.triggerCharacters or {}
+        -- one client attaches to many buffers: extend the list only once
+        local is_extended = vim.list_contains(triggers, "a")
+        local identifier_chars =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        if not is_extended then
+            for char in identifier_chars:gmatch(".") do
+                table.insert(triggers, char)
+            end
         end
-
-        -- Replace the phantom buffer with the real file
-        vim.cmd.edit(vim.fn.fnameescape(path))
-
-        -- Set cursor position (1-based line, 0-based col)
-        vim.api.nvim_win_set_cursor(0, {
-            tonumber(lnum),
-            col and math.max(0, tonumber(col) - 1) or 0,
+        provider.triggerCharacters = triggers
+        vim.lsp.completion.enable(true, client.id, ev.buf, {
+            autotrigger = true,
         })
     end,
 })
 
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ LSP progress                                                              ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+-- Neovim shows no LSP progress itself: forward each task (gopls "Loading
+-- packages") as a native progress message, which ui2 updates in place
+vim.api.nvim_create_autocmd("LspProgress", {
+    desc = "Show LSP loading progress",
+    callback = function(ev)
+        local task = ev.data.params.value
+        local is_a_task = type(task) == "table" and task.kind
+        if not is_a_task then return end
+
+        local client = vim.lsp.get_client_by_id(ev.data.client_id)
+        local title = task.title or ""
+        local is_finished = task.kind == "end"
+        local text = vim.trim(title .. " " .. (task.message or ""))
+        vim.api.nvim_echo({ { text } }, false, {
+            -- keyed by title, not token: servers like lua_ls run several
+            -- tasks with the same title, which would show as duplicates
+            id = ("lsp.%d.%s"):format(ev.data.client_id, title),
+            kind = "progress",
+            source = "vim.lsp",
+            title = client and client.name or "lsp",
+            status = is_finished and "success" or "running",
+            percent = task.percentage,
+        })
+    end,
+})
+
+-- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+-- ┃ On save: organize imports, then format                                    ┃
+-- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+vim.api.nvim_create_autocmd("BufWritePre", {
+    desc = "Organize imports, then format, with the LSP",
+    callback = function(ev)
+        -- servers with willSaveWaitUntil are handled by Neovim; gopls needs
+        -- this
+        local method = "textDocument/codeAction"
+        local clients = vim.lsp.get_clients({ bufnr = ev.buf, method = method })
+        for _, client in ipairs(clients) do
+            local encoding = client.offset_encoding
+            local context = {
+                -- adds missing imports and drops unused ones
+                only = { "source.organizeImports" },
+                diagnostics = {},
+            }
+            local params = vim.tbl_extend(
+                "error",
+                vim.lsp.util.make_range_params(0, encoding),
+                { context = context }
+            )
+            local response = client:request_sync(method, params, 1000, ev.buf)
+            for _, action in ipairs(response and response.result or {}) do
+                -- lua_ls ignores `only` and returns refactors for the cursor
+                -- (e.g. swap arguments): applying those mangles the buffer
+                local is_organize = vim.startswith(
+                    action.kind or "", "source.organizeImports"
+                )
+                if is_organize and action.edit then
+                    vim.lsp.util.apply_workspace_edit(action.edit, encoding)
+                end
+                if is_organize and action.command then
+                    client:exec_cmd(action.command, { bufnr = ev.buf })
+                end
+            end
+        end
+
+        -- after the imports, so the formatter sees the final ones
+        local formatters = vim.lsp.get_clients({
+            bufnr = ev.buf,
+            method = "textDocument/formatting",
+        })
+        -- without it, saving a non-LSP buffer says "no matching language
+        -- servers"
+        local has_formatter = #formatters > 0
+        if has_formatter then
+            vim.lsp.buf.format({ bufnr = ev.buf, timeout_ms = 2000 })
+        end
+    end,
+})
