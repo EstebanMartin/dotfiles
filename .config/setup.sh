@@ -26,7 +26,7 @@ todo() {
 print_summary() {
   status=$?
   if "$logout_needed"; then
-    todo "Log out and back in, so the new appearance, keyboard and text input settings apply"
+    todo "Log out and back in, so the new appearance, keyboard and trackpad settings apply"
   fi
   if [ "$status" -ne 0 ]; then
     printf '\nSetup stopped early because of an error (see above). Fix it and rerun: finished steps are skipped.\n'
@@ -133,6 +133,12 @@ if [ -n "$keyboard_id" ]; then
     echo "Set Caps Lock to Control on the built-in keyboard"
   fi
 fi
+
+# --- Trackpad: tap to click ---
+defaults_changed=false
+set_default com.apple.AppleMultitouchTrackpad Clicking -bool true                  # built-in
+set_default com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true # Magic Trackpad
+if "$defaults_changed"; then logout_needed=true; fi
 
 # --- Finder: show hidden files, extensions and path bar; no .DS_Store on network/USB ---
 defaults_changed=false
