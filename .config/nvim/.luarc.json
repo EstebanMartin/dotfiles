@@ -1,15 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
   "runtime.version": "LuaJIT",
-  "runtime.path": [
-    "lua/?.lua",
-    "lua/?/init.lua"
-  ],
-  "diagnostics.globals": [
-    "vim"
-  ],
+  "diagnostics.globals": ["vim"],
   "workspace.checkThirdParty": false,
-  "hint.enable": true,
-  "completion.callSnippet": "Replace",
+  "workspace.library": [
+    "$VIMRUNTIME/lua",
+    "$VIMRUNTIME/lua/vim/_meta",
+    "${3rd}/luv/library"
+  ],
   "telemetry.enable": false
 }
