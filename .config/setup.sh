@@ -146,6 +146,13 @@ if "$defaults_changed"; then
   killall Finder
 fi
 
+# --- Touch ID for sudo (not inside tmux, which still asks for the password) ---
+SUDO_LOCAL=/etc/pam.d/sudo_local # kept across macOS updates, unlike /etc/pam.d/sudo
+if ! grep -qs '^auth.*pam_tid.so' "$SUDO_LOCAL"; then
+  echo "Turning on Touch ID for sudo (asks for your Mac password)"
+  echo "auth sufficient pam_tid.so" | sudo tee -a "$SUDO_LOCAL" >/dev/null
+fi
+
 # =============================================================================
 # Homebrew
 # =============================================================================
