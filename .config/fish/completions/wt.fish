@@ -1,3 +1,2 @@
-# Loaded on the first <Tab> after `wt`; the init output defines the completions
-# (and the wt wrapper, harmlessly, if it isn't loaded yet).
+# `wt init` prints the completions along with the wrapper
 command wt init fish | source
