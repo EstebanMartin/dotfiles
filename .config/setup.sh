@@ -247,26 +247,21 @@ dot() {
 
 # --- Install: first run only; after that, sync with `dot pull` (alias in config.fish) ---
 if [ ! -d "$DOTFILES_DIR" ]; then
-  echo "Cloning the dotfiles into $DOTFILES_DIR..."
-  unused_work_tree="$(mktemp -d)" # clone requires one, but `dot` uses $HOME
+  echo "Installing the dotfiles..."
+  download="$(mktemp -d)"
   # HTTPS works before the SSH keys are set up
-  git clone --no-checkout --separate-git-dir="$DOTFILES_DIR" \
-    https://github.com/EstebanMartin/dotfiles.git "$unused_work_tree"
-  dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
+  git clone --separate-git-dir="$download/git" https://github.com/EstebanMartin/dotfiles.git "$download/files"
+  rm "$download/files/.git" # only points to the git dir
 
-  # Move aside any existing files the checkout would overwrite
-  dot ls-tree -r --name-only HEAD | while IFS= read -r file; do
-    if [ -e "$HOME/$file" ] || [ -L "$HOME/$file" ]; then
-      mkdir -p "$DOTFILES_BACKUP/$(dirname "$file")"
-      mv "$HOME/$file" "$DOTFILES_BACKUP/$file"
-      echo "Backed up ~/$file to $DOTFILES_BACKUP/$file"
-    fi
-  done
-  dot checkout
+  # Copy into $HOME, moving the files it replaces to the backup folder
+  rsync -rl --checksum --backup --backup-dir="$DOTFILES_BACKUP" "$download/files/" "$HOME/"
   if [ -d "$DOTFILES_BACKUP" ]; then
     todo "Check $DOTFILES_BACKUP: your previous config files were moved there"
   fi
+
+  mv "$download/git" "$DOTFILES_DIR" # last, so an interrupted install is retried
 fi
+dot remote set-url --push origin git@github.com:EstebanMartin/dotfiles.git
 
 # --- Configure: hide the rest of $HOME from `dot status` ---
 dot config status.showUntrackedFiles no
