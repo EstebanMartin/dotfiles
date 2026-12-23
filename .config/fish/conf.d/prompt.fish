@@ -180,6 +180,13 @@ function __prompt_git_changes
     end
 end
 
+# Any failed command in a pipeline counts, not only the last one
+# Except SIGPIPE (141) before the end: `git log | head` is not a failure
+function __prompt_has_failure
+    string match -qvr '^(0|141)$' -- $argv
+    or test "$argv[-1]" = 141
+end
+
 function __prompt_glyph
     set -l last_pipestatus $argv
 
@@ -192,8 +199,7 @@ function __prompt_glyph
             echo -n (set_color red)'❮ '
         case '*'
             set -l color green
-            # Any failed command in a pipeline counts, not only the last one
-            string match -qv 0 -- $last_pipestatus; and set color red
+            __prompt_has_failure $last_pipestatus; and set color red
             echo -n (set_color $color)'❯ '
     end
     set_color normal
@@ -210,9 +216,10 @@ function fish_right_prompt
     # In scrollback it would sit next to the wrong command
     contains -- --final-rendering $argv; and return
 
-    string match -qv 0 -- $last_pipestatus
+    __prompt_has_failure $last_pipestatus
     or return
-    set -l codes (string join '|' $last_pipestatus)
+    # Turns 130 into SIGINT, and leaves normal exit codes as they are
+    set -l codes (fish_status_to_signal $last_pipestatus | string join '|')
     echo -n (set_color brblack)"✘ $codes"(set_color normal)
 end
 
