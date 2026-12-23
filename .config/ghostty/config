@@ -10,7 +10,7 @@ font-style-bold = Bold
 font-style-bold-italic = Bold Italic
 # Letter shapes similar to JetBrains Mono
 font-feature = ss14
-adjust-cell-height = 10%
+adjust-cell-height = 20%
 adjust-cursor-thickness = 4
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
