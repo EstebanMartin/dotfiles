@@ -11,10 +11,15 @@ require("rose-pine").setup({
     transparency = vim.fn.has("mac") + vim.fn.has("win32") + vim.fn.has("wsl") > 0,
   },
   highlight_groups = {
-    Keyword = { italic = true },
-    Conditional = { italic = true },
-    Function = { italic = true },
-    Type = { italic = true },
+    Boolean = { italic = true, bold = true },
+    Conditional = { italic = true, bold = true },
+    Constant = { italic = true, bold = true },
+    Function = { italic = true, bold = true },
+    Keyword = { italic = true, bold = true },
+    Operator = { italic = true, bold = true },
+    PreCondit = { italic = true, bold = true },
+    Type = { italic = true, bold = true },
+    TypeDef = { italic = true, bold = true },
     -- Treesitter groups set their own colors, so they don't inherit the above
     ["@keyword.conditional"] = { italic = true },
     ["@keyword.repeat"] = { italic = true },
@@ -25,12 +30,6 @@ require("rose-pine").setup({
     ["@function.method"] = { italic = true },
     ["@function.method.call"] = { italic = true },
     ["@type"] = { italic = true },
-    -- bold identifiers: variables, parameters and fields
-    Identifier = { bold = true },
-    ["@variable"] = { bold = true },
-    ["@variable.parameter"] = { bold = true },
-    ["@variable.member"] = { bold = true },
-    ["@property"] = { bold = true },
   },
 })
 vim.cmd("colorscheme rose-pine")
