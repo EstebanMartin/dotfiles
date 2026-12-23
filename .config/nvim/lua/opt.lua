@@ -21,6 +21,15 @@ vim.opt.splitkeep = "screen" -- opening a split never makes other text jump
 vim.opt.laststatus = 3       -- one global status line, more room for code
 vim.opt.scrolloff = 8        -- context lines around the cursor, never the edge
 vim.opt.wrap = false         -- long lines stay one line, structure stays clear
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = { "markdown", "text" },
+    desc = "Wrap prose, so it needs no horizontal scroll",
+    callback = function()
+        vim.opt_local.wrap = true
+        vim.opt_local.linebreak = true   -- break between words, not inside them
+        vim.opt_local.breakindent = true -- wrapped lines keep the indent
+    end,
+})
 
 -- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 -- ┃ Look                                                                      ┃
@@ -87,6 +96,7 @@ vim.api.nvim_create_autocmd("FileType", {
 vim.diagnostic.config({
     severity_sort = true,   -- errors show above warnings on the same line
     virtual_text = {        -- message beside the code, so you don't need <C-w>d
+        current_line = true, -- only at the cursor; signs mark the other lines
         source = "if_many", -- name the server only when there are several
     },
     jump = {                -- after ]d / [d, show the full message in a float
