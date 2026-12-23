@@ -168,12 +168,16 @@ function __prompt_git_changes
     test -n "$stashes"; and echo (set_color blue)"\$$stashes"(set_color normal)
 
     # Looks like "# branch.ab +3 -1", missing when the branch has no upstream
-    set -l ahead (string match -rg '^# branch\.ab \+([1-9]\d*)' $git_status)
-    set -l behind (string match -rg '^# branch\.ab \S+ -([1-9]\d*)' $git_status)
-    set -l arrows
-    test -n "$ahead"; and set arrows "⇡$ahead"
-    test -n "$behind"; and set arrows "$arrows⇣$behind"
-    test -n "$arrows"; and echo (set_color cyan)$arrows(set_color normal)
+    # The regex creates the variables $ahead and $behind
+    if string match -rq '^# branch\.ab \+(?<ahead>\d+) -(?<behind>\d+)' $git_status
+        set -l arrows
+        test $ahead -gt 0; and set arrows "⇡$ahead"
+        test $behind -gt 0; and set arrows "$arrows⇣$behind"
+        test -n "$arrows"; and echo (set_color cyan)$arrows(set_color normal)
+    else if not contains -- '# branch.head (detached)' $git_status
+        # Without this, it would look fully synced
+        echo (set_color brblack)'⇡?'(set_color normal)
+    end
 end
 
 function __prompt_glyph
