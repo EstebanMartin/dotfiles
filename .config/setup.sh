@@ -225,18 +225,15 @@ cask "font-iosevka" # Iosevka Term is used in ~/.config/ghostty/config
 
 # --- Neovim -------------------------------------------------------------------
 brew "neovim"
-brew "ripgrep"         # fzf-lua's live_grep_native (<leader>fg)
+brew "ripgrep"         # :find and :grep in nvim, ctrl-t in fish
 brew "tree-sitter-cli" # nvim-treesitter builds parsers with it
 
 # Language servers (vim.lsp.enable in plugin/nvim-lspconfig.lua)
-brew "efm-langserver"
 brew "fish-lsp"
 brew "lua-language-server"
 brew "yaml-language-server"
 
-# Used by ftplugin/json.lua, lua/bruno/ and lua/opencollection/
-brew "jq"
-brew "bruno-cli"
+# Used by after/ftplugin/json.lua
 brew "node"
 npm "fixjson"
 
@@ -244,16 +241,16 @@ npm "fixjson"
 brew "go"
 brew "gopls"         # language server
 brew "delve"         # debugger for nvim-dap-go
-brew "golangci-lint" # linter that efm runs
+brew "golangci-lint" # linter, run by hand
 
 # 1Password: holds the SSH keys
 cask "1password" unless File.exist?("/Applications/1Password.app")
-cask "1password-cli" # resolves Bruno secrets
+cask "1password-cli"
 
 # --- Other tools --------------------------------------------------------------
 brew "gh"         # config in ~/.config/gh
+brew "jq"
 brew "mycli"      # MySQL client; config in ~/.myclirc
-brew "typescript" # `tsc -p <mod>` type-checks ~/.config/claude/mods
 EOF
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
