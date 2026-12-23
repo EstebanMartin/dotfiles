@@ -1,7 +1,7 @@
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 # ┃ Font                                                                       ┃
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-font-family = Iosevka Term
+font-family = IosevkaTerm Nerd Font Mono
 font-size = 18
 # One step heavier than usual: Regular and Bold look too thin
 font-style = Medium
@@ -17,10 +17,10 @@ adjust-cursor-thickness = 4
 # ┃ Appearance                                                                 ┃
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 # Follows the system's light or dark mode
-theme = light:Rose Pine Dawn,dark:Rose Pine
 # A blank title and no folder icon keep the title bar empty
 title = " "
 macos-titlebar-proxy-icon = hidden
+theme = dark:Catppuccin Mocha,light:Catppuccin Latte
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 # ┃ Behavior                                                                   ┃

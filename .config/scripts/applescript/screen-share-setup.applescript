@@ -23,7 +23,19 @@ tell application "System Events"
 					set frontmost of proc to true
 					perform action "AXRaise" of window i of proc
 					tell menu "Window" of menu bar 1 of proc
-						click (first menu item whose name begins with "Move to")
+						-- one Apple Event for every name; a `whose` filter costs one round trip per menu item
+						set itemNames to name of every menu item
+						set moved to false
+						repeat with j from 1 to count of itemNames
+							set itemName to item j of itemNames
+							-- separators have no name
+							if itemName is not missing value and itemName starts with "Move to" then
+								click menu item j
+								set moved to true
+								exit repeat
+							end if
+						end repeat
+						if not moved then error "no Move to item"
 						click menu item "Fill"
 					end tell
 				on error -- app without a Window menu, or without these items

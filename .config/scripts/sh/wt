@@ -90,7 +90,7 @@ path_is_worktree() {
 
 # new work is based on upstream or canonical (fork setups), else on origin
 default_remote() {
-  _r=$(git remote | grep -E '^(upstream|canonical)$' | head -1)
+  _r=$(git remote | awk '/^(upstream|canonical)$/ { print; exit }')
   echo "${_r:-origin}"
 }
 

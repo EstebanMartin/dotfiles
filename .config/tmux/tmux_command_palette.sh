@@ -29,7 +29,8 @@ entries=(
     "New Window"             'new-window -c "#{pane_current_path}"'
     "Select Window"          'send-keys -K C-b w'
     "Rename Window"          'command-prompt -I "#W" { rename-window "%%" }'
-    "Kill Current Window"    'kill-window'
+    "Kill Current Window"
+        'confirm-before -p "kill-window #W? (y/n)" kill-window'
     "Kill Other Windows"
         'confirm-before -p "Kill other windows? (y/n)" { kill-window -a }'
 
@@ -41,7 +42,8 @@ entries=(
     "Toggle Zoom Pane"       'resize-pane -Z'
     "Move Pane to Window"    'break-pane'
     "Restart Pane"           'respawn-pane -k'
-    "Kill Current Pane"      'kill-pane'
+    "Kill Current Pane"
+        'confirm-before -p "kill-pane #P? (y/n)" kill-pane'
     "Kill Other Panes"
         'confirm-before -p "Kill other panes? (y/n)" { kill-pane -a }'
 
@@ -51,8 +53,24 @@ entries=(
         'source-file ~/.config/tmux/tmux.conf ; display-message "Reloaded"'
 )
 
+# Add a "prefix + key" column next to each label whose command is bound in
+# the prefix table. Matched on the command text, whitespace-collapsed
+# (list-keys pads it).
 # Only labels are shown (with-nth), only the command is returned (accept-nth)
 cmd=$(printf '%s\t%s\n' "${entries[@]}" |
+    awk -F'\t' '
+        function norm(s) { gsub(/[ \t]+/, " ", s); return s }
+        NR == FNR {
+            if (match($0, /-T prefix +[^ ]+ +/)) {
+                head = substr($0, RSTART, RLENGTH); split(head, h, " ")
+                c = norm(substr($0, RSTART + RLENGTH))
+                k = h[3]; gsub(/\\/, "", k)   # list-keys escapes " # $ % ~
+                if (!(c in key)) key[c] = k
+            }
+            next
+        }
+        { c = norm($2); printf "%-24s │ %s\t%s\n", $1, (c in key ? "prefix + " key[c] : ""), $2 }
+    ' <(tmux list-keys -T prefix) - |
     fzf --tmux center --no-sort --border --prompt="Command Palette > " \
         --delimiter='\t' --with-nth=1 --accept-nth=2 --bind "ctrl-e:abort")
 

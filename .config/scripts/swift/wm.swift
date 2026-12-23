@@ -27,6 +27,9 @@ guard AXIsProcessTrusted() else {
         + "Privacy & Security > Accessibility, then re-run.")
 }
 
+// A hung app would otherwise block every AX call for ~6s
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
+
 // MARK: - Screens
 // CGWindowList and AX start at the top left; NSScreen starts at the bottom left
 let primaryHeight = NSScreen.screens[0].frame.height
@@ -45,11 +48,10 @@ func screenFrame(containing rect: CGRect) -> CGRect {
 }
 
 extension CGRect {
-    /// Within 50px: terminals resize by whole characters, so a tiled one can
-    /// fall short of the half
-    func isNear(_ other: CGRect) -> Bool {
-        abs(minX - other.minX) < 50 && abs(minY - other.minY) < 50
-            && abs(width - other.width) < 50 && abs(height - other.height) < 50
+    /// Within 50px by default: terminals size windows to whole character cells, so a tiled one can fall short of the half
+    func isNear(_ other: CGRect, within tolerance: CGFloat = 50) -> Bool {
+        abs(minX - other.minX) < tolerance && abs(minY - other.minY) < tolerance
+            && abs(width - other.width) < tolerance && abs(height - other.height) < tolerance
     }
 }
 
@@ -83,45 +85,61 @@ func axFrame(_ element: AXUIElement) -> CGRect? {
 }
 
 struct Window {
-    let id: CGWindowID
+    let id: CGWindowID?  // nil when only AX knows the window
     let pid: pid_t
     let ax: AXUIElement
     let frame: CGRect  // before any moves
-
-    func move(to frame: CGRect) {
-        // Chrome and Electron apps animate or misplace moves while this is on
-        let enhancedUI = "AXEnhancedUserInterface" as CFString
-        let app = AXUIElementCreateApplication(pid)
-        let wasEnhanced = attribute(app, enhancedUI as String) as? Bool == true
-        if wasEnhanced {
-            AXUIElementSetAttributeValue(app, enhancedUI, kCFBooleanFalse)
-        }
-
-        // size twice: the OS clamps moves that push the old size off-screen
-        var origin = frame.origin, size = frame.size
-        let p = AXValueCreate(.cgPoint, &origin)!
-        let s = AXValueCreate(.cgSize, &size)!
-        AXUIElementSetAttributeValue(ax, kAXSizeAttribute as CFString, s)
-        AXUIElementSetAttributeValue(ax, kAXPositionAttribute as CFString, p)
-        AXUIElementSetAttributeValue(ax, kAXSizeAttribute as CFString, s)
-
-        if wasEnhanced {
-            AXUIElementSetAttributeValue(app, enhancedUI, kCFBooleanTrue)
-        }
-    }
 
     func raise() {
         AXUIElementPerformAction(ax, kAXRaiseAction as CFString)
     }
 }
 
-/// Normal app windows on every screen, front to back
-/// CGWindowList gives the order, AX is what can move them
-func allWindows() -> [Window] {
-    let info = CGWindowListCopyWindowInfo(
-        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
-    ) as? [[String: Any]] ?? []
-    var axWindows: [pid_t: [AXUIElement]] = [:]  // one AX query per app
+/// Moves windows, toggling AXEnhancedUserInterface once per app instead of once per window
+func move(_ windows: [Window], to frame: CGRect) {
+    let screen = screenFrame(containing: frame)
+    for (pid, group) in Dictionary(grouping: windows, by: \.pid) {
+        // skip windows already in place (re-running a layout)
+        let todo = group.filter { !$0.frame.isNear(frame, within: 2) }
+        if todo.isEmpty { continue }
+
+        // some apps (Chrome, Electron) animate or misplace moves while AXEnhancedUserInterface is on
+        let app = AXUIElementCreateApplication(pid), enhancedUI = "AXEnhancedUserInterface" as CFString
+        let wasEnhanced = attribute(app, enhancedUI as String) as? Bool == true
+        if wasEnhanced { AXUIElementSetAttributeValue(app, enhancedUI, kCFBooleanFalse) }
+
+        var origin = frame.origin, size = frame.size
+        let p = AXValueCreate(.cgPoint, &origin)!, s = AXValueCreate(.cgSize, &size)!
+        for w in todo {
+            // size, position, size: the OS clamps a move that would push the old size off-screen.
+            // When the window doesn't grow, the first size already makes room and the last one is redundant
+            AXUIElementSetAttributeValue(w.ax, kAXSizeAttribute as CFString, s)
+            AXUIElementSetAttributeValue(w.ax, kAXPositionAttribute as CFString, p)
+            if frame.width > w.frame.width || frame.height > w.frame.height {
+                AXUIElementSetAttributeValue(w.ax, kAXSizeAttribute as CFString, s)
+            }
+
+            // a window with a minimum size can end up wider than asked: pull it back inside the screen
+            if frame.maxX >= screen.maxX - 1, let actual = axFrame(w.ax), actual.maxX > screen.maxX + 1 {
+                var fixed = CGPoint(x: max(screen.minX, screen.maxX - actual.width), y: frame.minY)
+                AXUIElementSetAttributeValue(w.ax, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &fixed)!)
+            }
+        }
+
+        if wasEnhanced { AXUIElementSetAttributeValue(app, enhancedUI, kCFBooleanTrue) }
+    }
+}
+
+/// Normal app windows on every screen, front to back, from CGWindowList only (cheap, no AX)
+struct Candidate {
+    let id: CGWindowID
+    let pid: pid_t
+    let frame: CGRect
+}
+
+func candidates() -> [Candidate] {
+    let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]] ?? []
     return info.compactMap { w in
         guard w[kCGWindowLayer as String] as? Int == 0,
               let id = w[kCGWindowNumber as String] as? CGWindowID,
@@ -130,22 +148,24 @@ func allWindows() -> [Window] {
               let frame = CGRect(dictionaryRepresentation: bounds),
               frame.width > 100, frame.height > 100
         else { return nil }
-        if axWindows[pid] == nil {
-            let app = AXUIElementCreateApplication(pid)
-            axWindows[pid] =
-                attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-        }
-        return axWindows[pid]!.first { windowID($0) == id }
-            .map { Window(id: id, pid: pid, ax: $0, frame: frame) }
+        return Candidate(id: id, pid: pid, frame: frame)
     }
+}
+
+/// AX is what can move a window; one AX query per app, with its windows indexed by ID
+var axByApp: [pid_t: [CGWindowID: AXUIElement]] = [:]
+func axWindow(_ c: Candidate) -> Window? {
+    if axByApp[c.pid] == nil {
+        let list = attribute(AXUIElementCreateApplication(c.pid), kAXWindowsAttribute) as? [AXUIElement] ?? []
+        axByApp[c.pid] = Dictionary(list.compactMap { el in windowID(el).map { ($0, el) } }, uniquingKeysWith: { a, _ in a })
+    }
+    return axByApp[c.pid]![c.id].map { Window(id: c.id, pid: c.pid, ax: $0, frame: c.frame) }
 }
 
 // MARK: - Layouts
 // Layouts apply to the screen of the frontmost app's focused window
-let windows = allWindows()
-guard let frontApp = NSWorkspace.shared.frontmostApplication else {
-    fail("Could not find the frontmost app.")
-}
+let all = candidates()
+guard let frontApp = NSWorkspace.shared.frontmostApplication else { fail("Could not find the frontmost app.") }
 let pid = frontApp.processIdentifier
 // AX sometimes has no focused window (app busy, Chromium still loading):
 // the last fallback below covers that
@@ -155,49 +175,45 @@ let focusedAX = attribute(frontAX, kAXFocusedWindowAttribute)
         CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil
     }
 let focusedID = focusedAX.flatMap(windowID)
-guard let current = windows.first(where: { $0.id == focusedID })
-        // not listed when under 100px or without a matching ID: still move it
-        ?? focusedAX.flatMap({ ax in
-            axFrame(ax).map {
-                Window(id: focusedID ?? 0, pid: pid, ax: ax, frame: $0)
-            }
-        })
+guard let current = focusedAX.flatMap({ (ax: AXUIElement) -> Window? in
+        if let c = all.first(where: { $0.id == focusedID }) { return Window(id: c.id, pid: c.pid, ax: ax, frame: c.frame) }
+        // not in the list when it is under 100px: still move it, with its frame from AX
+        return axFrame(ax).map { Window(id: focusedID, pid: pid, ax: ax, frame: $0) }
+    })
         // the app's topmost window is the focused one
-        ?? windows.first(where: { $0.pid == pid }) else {
-    let name = frontApp.localizedName ?? "pid \(pid)"
-    fail("Could not find the focused window of \(name).")
+        ?? all.first(where: { $0.pid == pid }).flatMap(axWindow) else {
+    fail("Could not find the focused window of \(frontApp.localizedName ?? "pid \(pid)").")
+}
+if attribute(current.ax, "AXFullScreen") as? Bool == true {
+    fail("The focused window is fullscreen: exit fullscreen first.")
 }
 let screen = screenFrame(containing: current.frame)
-let others = windows.filter {
-    $0.id != current.id && screenFrame(containing: $0.frame) == screen
-}
+// AX is only queried for windows on this screen
+let others = all.filter { $0.id != current.id && screenFrame(containing: $0.frame) == screen }.compactMap(axWindow)
 
 switch CommandLine.arguments[1] {
 case "tile":
-    let (left, right) = screen.divided(
-        atDistance: screen.width / 2, from: .minXEdge)
-    if let previous = others.first,
-       current.frame.isNear(left), previous.frame.isNear(right) {
-        previous.move(to: left)
-        current.move(to: right)
+    let (left, right) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
+    // the frontmost window already in the right half, so a floating window elsewhere doesn't defeat the swap
+    if current.frame.isNear(left), let previous = others.first(where: { $0.frame.isNear(right) }) {
+        move([previous], to: left)
+        move([current], to: right)
     } else {
-        others.forEach { $0.move(to: right) }
+        move(others, to: right)
         others.first?.raise()
-        current.move(to: left)
+        move([current], to: left)
     }
     current.raise()
 
 case "max":
-    others.forEach { $0.move(to: screen) }
-    current.move(to: screen)
+    move(others + [current], to: screen)
     current.raise()
 
 case "list":
     print("screen \(screen)")
     for w in [current] + others {
-        let app = NSRunningApplication(processIdentifier: w.pid)
-        let name = app?.localizedName ?? "pid \(w.pid)"
-        print("\(w.id == current.id ? "*" : " ") \(w.id)  \(name)  \(w.frame)")
+        let app = NSRunningApplication(processIdentifier: w.pid)?.localizedName ?? "pid \(w.pid)"
+        print("\(w.id == current.id ? "*" : " ") \(w.id.map(String.init) ?? "?")  \(app)  \(w.frame)")
     }
 
 default:
