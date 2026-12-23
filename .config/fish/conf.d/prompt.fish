@@ -3,6 +3,9 @@ status is-interactive; or return
 # Redraws finished prompts as a single glyph, to keep scrollback clean
 set -g fish_transient_prompt 1
 
+# activate.fish would wrap fish_prompt and break the transient prompt
+set -g VIRTUAL_ENV_DISABLE_PROMPT 1
+
 function fish_prompt
     # Must be first: every command overwrites it
     set -l last_pipestatus $pipestatus
@@ -12,32 +15,58 @@ function fish_prompt
         return
     end
 
-    # Makes it obvious that this isn't the local shell
-    set -q SSH_CONNECTION
-    and echo -n (set_color bryellow)(prompt_hostname)(set_color normal)' '
+    set -l segments
 
-    if not __prompt_git
-        set -l folder (prompt_pwd --full-length-dirs 4)
-        echo -n (set_color cyan)$folder(set_color normal)
+    # Makes it obvious that this isn't the local shell
+    if set -q SSH_CONNECTION
+        set -a segments (set_color bryellow)(prompt_hostname)(set_color normal)
     end
 
-    set -l job_count (count (jobs -p))
-    test $job_count -gt 0
-    and echo -n ' '(set_color yellow)"✦$job_count"(set_color normal)
+    # Git info is reused only when a vi mode switch caused the redraw
+    # Other redraws can follow a checkout or a cd, like the fzf widgets
+    if set -q __prompt_is_new; or test "$fish_bind_mode" = "$__prompt_last_mode"
+        set -g __prompt_git_info (__prompt_git)
+    end
+    set -e __prompt_is_new
+    set -g __prompt_last_mode $fish_bind_mode
 
-    echo
+    if test -n "$__prompt_git_info"
+        set -a segments $__prompt_git_info
+    else
+        set -l folder (prompt_pwd --full-length-dirs 4)
+        set -a segments (set_color cyan)$folder(set_color normal)
+    end
+
+    if set -q VIRTUAL_ENV
+        set -l venv (path basename $VIRTUAL_ENV)
+        # The project's name says more than ".venv"
+        if contains -- $venv .venv venv
+            set venv (path dirname $VIRTUAL_ENV | path basename)
+        end
+        set -a segments (set_color brblack)"($venv)"(set_color normal)
+    end
+
+    set -l job_count (jobs -p | count)
+    if test $job_count -gt 0
+        set -a segments (set_color yellow)"✦$job_count"(set_color normal)
+    end
+
+    # Quotes join the segments with spaces
+    echo "$segments"
     __prompt_glyph $last_pipestatus
+end
+
+# This event fires for each new prompt, but not for redraws
+function __prompt_mark_new --on-event fish_prompt
+    set -g __prompt_is_new 1
 end
 
 # Example: "repo/worktree [branch MERGING M2 ?1] folder"
 function __prompt_git
-    set -l repo (git rev-parse --path-format=absolute --show-toplevel \
-        --git-dir --git-common-dir --show-prefix 2>/dev/null)
+    git rev-parse --path-format=absolute --show-toplevel \
+        --git-dir --git-common-dir --show-prefix 2>/dev/null \
+        | read --local --line root git_dir common_dir folder
     or return
-    set -l root $repo[1]
-    set -l git_dir $repo[2]
-    set -l common_dir $repo[3]
-    set -l folder $repo[4]
 
     # Without --no-optional-locks, the prompt could block other git commands
     set -l git_status (git --no-optional-locks status --porcelain=v2 \
@@ -87,15 +116,15 @@ end
 function __prompt_git_operation -a git_dir
     set -l operation
     if test -d $git_dir/rebase-merge
-        set -l step (cat $git_dir/rebase-merge/msgnum)
-        set -l total (cat $git_dir/rebase-merge/end)
+        read -l step <$git_dir/rebase-merge/msgnum
+        read -l total <$git_dir/rebase-merge/end
         set operation "REBASE $step/$total"
     else if test -d $git_dir/rebase-apply
         set operation REBASE
         # `git am` shares this folder with rebase
         test -f $git_dir/rebase-apply/applying; and set operation AM
-        set -l step (cat $git_dir/rebase-apply/next)
-        set -l total (cat $git_dir/rebase-apply/last)
+        read -l step <$git_dir/rebase-apply/next
+        read -l total <$git_dir/rebase-apply/last
         set operation "$operation $step/$total"
     else if test -f $git_dir/MERGE_HEAD
         set operation MERGING
