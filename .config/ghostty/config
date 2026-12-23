@@ -20,7 +20,7 @@ adjust-cursor-thickness = 4
 # A blank title and no folder icon keep the title bar empty
 title = " "
 macos-titlebar-proxy-icon = hidden
-theme = dark:Catppuccin Mocha,light:Catppuccin Latte
+theme = light:Rose Pine Dawn,dark:Rose Pine
 
 # ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 # ┃ Behavior                                                                   ┃
