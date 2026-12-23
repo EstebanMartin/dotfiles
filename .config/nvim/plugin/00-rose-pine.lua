@@ -3,6 +3,8 @@ vim.pack.add({
 })
 require("rose-pine").setup({
     styles = { italic = false },
+    -- Moon's blue: the default keyword color is too dim on the dark background
+    palette = { main = { pine = "#3e8fb0" } },
     highlight_groups = {
         Boolean = { bold = true },
         Conditional = { bold = true },

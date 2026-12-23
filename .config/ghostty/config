@@ -2,12 +2,12 @@
 # ┃ Font                                                                       ┃
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 font-family = Iosevka Term
-font-size = 18
-# One step heavier than usual: Regular and Bold look too thin
+font-size = 20
+# Medium instead of Regular, which looks too thin
 font-style = Medium
 font-style-italic = Medium Italic
-font-style-bold = Heavy
-font-style-bold-italic = Heavy Italic
+font-style-bold = Bold
+font-style-bold-italic = Bold Italic
 # Letter shapes similar to JetBrains Mono
 font-feature = ss14
 adjust-cell-height = 10%
