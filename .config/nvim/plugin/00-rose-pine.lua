@@ -3,8 +3,17 @@ vim.pack.add({
 })
 require("rose-pine").setup({
     styles = { italic = false },
-    -- Moon's blue: the default keyword color is too dim on the dark background
-    palette = { main = { pine = "#3e8fb0" } },
+    -- Colors with too little contrast against the background (goal: 4.5:1)
+    palette = {
+        main = { pine = "#3e8fb0" }, -- keywords; Moon's blue
+        dawn = {
+            gold = "#995f10", -- strings
+            rose = "#3567cc", -- functions, booleans; blue, since red is for errors
+            foam = "#1e7962", -- types, fields; greener, to stay distinct from keywords
+            iris = "#7a6197", -- parameters
+            subtle = "#6c6885", -- comments, operators
+        },
+    },
     highlight_groups = {
         Boolean = { bold = true },
         Conditional = { bold = true },
