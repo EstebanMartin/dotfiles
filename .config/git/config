@@ -103,8 +103,15 @@
 		git push -u origin \"$1\"; \
 	}; f"
 	# Checkpoint of all current work; `resume` undoes it, keeping the changes
-	save = "!f() { git add -A && git commit -m \"${1:-CHECKPOINT}\"; }; f"
-	resume = reset HEAD~1
+	save = "!f() { git add -A && git commit -m \"CHECKPOINT${1:+: $1}\"; }; f"
+	# Only undoes checkpoints, never a real commit
+	resume = "!f() { \
+		subject=$(git log -1 --format=%s) || return; \
+		case \"$subject\" in \
+			CHECKPOINT|CHECKPOINT:*) git reset HEAD~1 ;; \
+			*) echo \"Not a checkpoint: $subject\" >&2; return 1 ;; \
+		esac; \
+	}; f"
 	root = rev-parse --show-toplevel
 
 # Per-machine overrides (e.g. work email), last so they win
