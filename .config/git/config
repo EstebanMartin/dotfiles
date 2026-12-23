@@ -72,6 +72,11 @@
 	# Tells moved code apart from new code, even if its indentation changed
 	colorMoved = default
 	colorMovedWS = allow-indentation-change
+	tool = nvim_difftool
+
+[difftool "nvim_difftool"]
+	# Bundled with Neovim: the changed files in a list, each side by side
+	cmd = nvim -c \"packadd nvim.difftool\" -d \"$LOCAL\" \"$REMOTE\"
 
 [interactive]
 	# No Enter needed after each answer in `git add -p`
