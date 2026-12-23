@@ -105,52 +105,6 @@ set_default NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
 set_default NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 if "$defaults_changed"; then logout_needed=true; fi
 
-# --- Keyboard: Caps Lock acts as Control on the built-in keyboard -------------
-# macOS stores this per keyboard: by alt_handler_id on Apple Silicon,
-# by vendor and product on Intel
-builtin_keyboard_id() {
-  ioreg -r -c AppleHIDKeyboardEventDriverV2 -d 1 | awk -F' = ' '
-    function print_id() {
-      if (!builtin) return
-      print (alt != "" ? "alt_handler_id-" alt : vendor "-" product "-0")
-    }
-    # Next keyboard
-    /^\+-o/ { print_id(); builtin = 0; alt = vendor = product = "" }
-    /"Built-In" = Yes/ { builtin = 1 }
-    /"alt_handler_id" =/ { alt = $2 }
-    /"VendorID" =/ { vendor = $2 }
-    /"ProductID" =/ { product = $2 }
-    END { print_id() }' | head -n 1
-}
-keyboard_id="$(builtin_keyboard_id)"
-if [ -n "$keyboard_id" ]; then
-  mapping_key="com.apple.keyboard.modifiermapping.$keyboard_id"
-  caps_lock=$((0x700000039))
-  control=$((0x7000000E4))
-  from=HIDKeyboardModifierMappingSrc
-  to=HIDKeyboardModifierMappingDst
-
-  current="$(defaults -currentHost read -g "$mapping_key" 2>/dev/null |
-    tr -d ' \n')"
-  expected="({$to=$control;$from=$caps_lock;})"
-  if [ "$current" != "$expected" ]; then
-    # Saved setting, only read at login
-    defaults -currentHost write -g "$mapping_key" -array "<dict>
-      <key>$from</key><integer>$caps_lock</integer>
-      <key>$to</key><integer>$control</integer>
-    </dict>"
-
-    # Current session, lost on restart
-    keyboard='{"Built-In":1,"PrimaryUsagePage":1,"PrimaryUsage":6}'
-    hidutil property --matching "$keyboard" --set "{\"UserKeyMapping\":[{
-      \"$from\":$caps_lock,
-      \"$to\":$control
-    }]}" >/dev/null
-
-    echo "Set Caps Lock to Control on the built-in keyboard"
-  fi
-fi
-
 # --- Trackpad: tap to click ---------------------------------------------------
 defaults_changed=false
 # Built-in
@@ -430,6 +384,34 @@ if ! claude_signed_in; then
     "$CLAUDE" auth login </dev/tty || true
   fi
   claude_signed_in || todo "Run \`claude\` to sign in to Claude Code"
+fi
+
+# --- Keyboard: Caps Lock acts as Control on the built-in keyboard -------------
+# Set by hand: macOS saves it under a name that varies between versions
+builtin_keyboard() {
+  ioreg -r -c AppleHIDKeyboardEventDriverV2 -d 1 | awk '
+    /^\+-o/ { builtin = 0 } # next keyboard
+    /"Built-In" = Yes/ { builtin = 1 }
+    builtin'
+}
+caps_lock_is_control() {
+  # What macOS is applying now, whatever name it's saved under. Only "Pairs"
+  # comes from System Settings; hidutil mappings are lost on restart
+  pairs='"HIDKeyboardModifierMappingPairs"=\([^)]*'
+  src="\"HIDKeyboardModifierMappingSrc\"=$((0x700000039))"
+  dst="\"HIDKeyboardModifierMappingDst\"=$((0x7000000E4))"
+  builtin_keyboard | grep -qE "$pairs\{($src,$dst|$dst,$src)\}"
+}
+if [ -n "$(builtin_keyboard)" ] && ! caps_lock_is_control; then
+  if interactive; then
+    echo "Caps Lock: opening Keyboard settings. Click Keyboard Shortcuts... >"
+    echo "    Modifier Keys, set Caps Lock to Control, and click Done"
+    open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension" ||
+      true
+    pause
+  fi
+  caps_lock_is_control ||
+    todo "In System Settings > Keyboard > Keyboard Shortcuts... > Modifier Keys, set Caps Lock to Control"
 fi
 
 # --- Log out: last, since it closes everything --------------------------------
