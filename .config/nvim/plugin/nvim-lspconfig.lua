@@ -13,4 +13,6 @@ vim.pack.add({ "https://github.com/neovim/nvim-lspconfig" })
 vim.lsp.enable({
     "gopls",
     "lua_ls",
+    "yamlls",
+    "fish_lsp",
 })
