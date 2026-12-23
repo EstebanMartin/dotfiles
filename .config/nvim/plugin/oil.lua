@@ -14,6 +14,11 @@ local function load_oil()
         lsp_file_methods = {
             autosave_changes = "unmodified", -- save what an LSP rename touched
         },
+        keymaps = { -- added to the defaults; g? lists them all
+            -- share files with Finder or another Neovim
+            ["gy"] = "actions.copy_to_system_clipboard",
+            ["gp"] = "actions.paste_from_system_clipboard",
+        },
         win_options = {
             -- directory shown in the winbar, cut from the left when too long
             winbar = "%<%{fnamemodify("
