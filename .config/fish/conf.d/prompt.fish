@@ -227,16 +227,13 @@ end
 function __prompt_duration_footer --on-event fish_postexec
     test $CMD_DURATION -ge 1000; or return
 
-    # For interactive programs it would only measure how long they stayed open
-    set -l program (string trim -- $argv[1] | string split -f1 ' ')
-    set -l interactive_programs nvim vim vi less more man ssh mosh top htop \
-        btop tmux claude fzf fg ffg
-    contains -- $program $interactive_programs; and return
-
     set -l seconds (math --scale=0 $CMD_DURATION / 1000)
+    set -l minutes (math --scale=0 $seconds / 60)
+    set -l hours (math --scale=0 $minutes / 60)
     set -l duration {$seconds}s
-    if test $seconds -ge 60
-        set -l minutes (math --scale=0 $seconds / 60)
+    if test $hours -ge 1
+        set duration {$hours}h(math $minutes % 60)m
+    else if test $minutes -ge 1
         set duration {$minutes}m(math $seconds % 60)s
     end
     echo (set_color brblack)"took $duration"(set_color normal)
