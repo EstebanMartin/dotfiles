@@ -12,8 +12,8 @@ adjust-cursor-thickness = 4
 # ┃ Appearance                                                                 ┃
 # ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 # Follows the system's light or dark mode
-# A blank title and no folder icon keep the title bar empty
-title = " "
+# Tabs sit in the title bar, on the theme background, with no folder icon
+macos-titlebar-style = tabs
 macos-titlebar-proxy-icon = hidden
 theme = light:Rose Pine Dawn,dark:Rose Pine
 
